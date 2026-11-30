@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ArrowDown, ArrowUpRight, Building2, Camera, Check, ChevronLeft, ChevronRight, Compass, Gem, LockKeyhole, MapPin, MessageSquare, Navigation, Network, RotateCcw, SearchX, Sparkles, Video, Workflow, X } from "lucide-react";
 import { calendarMonth, dayKey, dayLabel, emailPattern, groupReportDays, pipelineCollection, recordDate, shiftMonth, statusKey, statusLabel } from "../../lib/profileLogbook";
 import styles from "./ProfileLogbook.module.css";
+import LeadTrackingReset from "../LeadTrackingReset";
 
 // # Pipeline glyphs describe real report types; no unrun pipeline is added to the collection.
 export function pipelineAppearance(type) {
@@ -88,6 +89,7 @@ export function ReportTimeline({ reports, total, loading, complete, error, onRet
   const statuses = useMemo(() => [...new Set(allReports.map((report) => statusKey(report.status)))].sort(), [allReports]);
   const filtered = filters.pipeline || filters.status || filters.day;
   return <section className={styles.timeline} id="report-timeline" aria-labelledby="history-title" aria-busy={loading}>
+    <LeadTrackingReset />
     <div className={styles.sectionHeading}><div><p className={styles.eyebrow}>Lead report history</p><h2 id="history-title">The running record.</h2></div>{total != null && <span className={styles.historyTotal}>{total.toLocaleString()} total reports</span>}</div>
     <div className={styles.filters}>
       <div className={styles.glyphFilters} role="group" aria-label="Filter by pipeline"><button type="button" className={styles.allFilter} aria-pressed={!filters.pipeline} onClick={() => onFilter({ pipeline: "" })}><Workflow size={15} />All pipelines</button>{pipelines.map(({ type }) => { const { Icon, tone } = pipelineAppearance(type); return <button type="button" key={type} data-tone={tone} aria-label={`Filter ${type}`} aria-pressed={filters.pipeline === type} title={type} onClick={() => onFilter({ pipeline: filters.pipeline === type ? "" : type })}><Icon size={18} /><span>{type}</span></button>; })}</div>

@@ -7,6 +7,7 @@ import { useAuth } from "../../lib/AuthContext";
 import RadioCards from "../inputs/RadioCards";
 import ExportBottomSheet from "./ExportBottomSheet";
 import ExportProgress from "../ExportProgress";
+import LeadTrackingReset from "../LeadTrackingReset";
 import Toggle from "../inputs/Toggle";
 import { EXPORT_FORMATS } from "../../lib/constants";
 import { ChevronDown, Download, Rocket, FileText, Database, ArrowRight } from "lucide-react";
@@ -130,6 +131,7 @@ export default function ExportStep({
     >
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-8">
         <div className="flex flex-col">
+          <LeadTrackingReset disabled={isExporting || isSuspended} />
           {/* ── Export Format ───────────────────────────────────── */}
           <Card title="Export Format">
             <RadioCards
