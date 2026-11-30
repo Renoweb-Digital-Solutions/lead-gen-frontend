@@ -37,6 +37,7 @@ import {
   statusLabel,
 } from "../../lib/profileLogbook";
 import styles from "./ProfileLogbook.module.css";
+import LeadTrackingReset from "../LeadTrackingReset";
 
 // # Pipeline glyphs describe real report types; no unrun pipeline is added to the collection.
 export function pipelineAppearance(type) {
@@ -439,6 +440,8 @@ export function ReportTimeline({
       aria-labelledby="history-title"
       aria-busy={loading}
     >
+      {/* # Main LeadGen tracking is shared across searches, independent of history filters. */}
+      <LeadTrackingReset />
       <div className={styles.sectionHeading}>
         <div>
           <p className={styles.eyebrow}>Lead report history</p>

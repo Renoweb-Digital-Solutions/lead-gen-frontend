@@ -35,6 +35,37 @@ async function fetchWithAuth(endpoint, options = {}) {
   return res;
 }
 
+// # Preview fixes the date window. Confirmation reuses its UUID so network retries
+// # cannot accidentally clear a second, later period of delivery tracking.
+export async function previewLeadTrackingReset(days) {
+  const response = await fetchWithAuth(`/leads/tracking/reset-preview?days=${days}`, {
+    cache: "no-store",
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.detail || "Could not preview lead tracking.");
+  return payload;
+}
+
+export async function confirmLeadTrackingReset(preview) {
+  const response = await fetchWithAuth("/leads/tracking/reset", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      operation_id: preview.operation_id,
+      days: preview.days,
+      window_end: preview.window_end,
+      confirmed: true,
+    }),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    const error = new Error(payload.detail || "Could not confirm the reset. Retry this same reset.");
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+
 export async function adminEmailApi(path = "/studio", data, method = "POST") {
   const res = await fetchWithAuth(
     `/admin/email${path}`,

@@ -6,6 +6,7 @@ import FeedbackWidget from "./components/FeedbackWidget";
 import { useSessionState } from "./hooks/useSessionState";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import PublicChatbot from "./components/chatbot/PublicChatbot";
 
 export default function ClientProviders({ children }) {
   const [isDark] = useSessionState("renoweb-theme-dark", false);
@@ -13,8 +14,9 @@ export default function ClientProviders({ children }) {
 
   useEffect(() => {
     // Only allow dark mode on dashboard and profile routes
-    const isDashboardRoute = pathname !== "/" && !pathname?.startsWith("/admin");
-    
+    const isDashboardRoute =
+      pathname !== "/" && !pathname?.startsWith("/admin");
+
     if (isDark && isDashboardRoute) {
       document.documentElement.setAttribute("data-theme", "dark");
     } else {
@@ -26,6 +28,8 @@ export default function ClientProviders({ children }) {
     <AuthProvider>
       {children}
       <FloatingSupportButton />
+      {/* # The website assistant is restricted to signed-out public pages. */}
+      <PublicChatbot />
       {/* # Feedback lives inside authentication and stays independent of pipeline execution. */}
       <FeedbackWidget />
     </AuthProvider>
