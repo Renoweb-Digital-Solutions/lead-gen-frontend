@@ -1,7 +1,19 @@
+"use client";
+
 import React from "react";
+import { usePathname } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 
 export default function BetaBanner() {
+  const pathname = usePathname();
+
+  // # Hide the banner for each private workspace and its nested routes. Match
+  // # path boundaries so similarly named public pages remain unaffected.
+  const isWorkspace = ["/admin", "/partners"].some(
+    (root) => pathname === root || pathname?.startsWith(`${root}/`),
+  );
+  if (isWorkspace) return null;
+
   return (
     <div className="bg-[#308FEF] text-white px-4 py-2 text-sm font-medium flex items-center justify-center gap-2 shadow-sm border-b border-blue-400 relative z-50">
       <AlertCircle size={16} className="text-white shrink-0" />

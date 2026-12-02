@@ -1,0 +1,319 @@
+/* # The admin shell owns its palette locally; other product sidebars stay untouched. */
+.shell {
+  --admin-rail: #f9fafc;
+  --admin-ink: #172333;
+  --admin-muted: #66758a;
+  --admin-line: #e3e8ef;
+  --admin-active: #192a40;
+  --admin-icon: #eef1f6;
+  font-size: 16px;
+}
+.shell[data-theme="dark"] {
+  --admin-rail: #111317;
+  --admin-ink: #edf1f7;
+  --admin-muted: #a2acbb;
+  --admin-line: #272c35;
+  --admin-active: #25364c;
+  --admin-icon: #1c2129;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 264px;
+  width: 264px;
+  padding: 28px 18px 20px;
+  background: var(--admin-rail);
+  color: var(--admin-ink);
+  border-right: 1px solid var(--admin-line);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px 28px;
+  border-bottom: 1px solid var(--admin-line);
+}
+.brandMark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  height: 42px;
+  border-radius: 13px 13px 13px 4px;
+  background: var(--admin-ink);
+  color: var(--admin-rail);
+  font-size: 24px;
+  font-weight: 850;
+  letter-spacing: -0.08em;
+}
+.brandName {
+  display: block;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.1;
+}
+.brandName > span {
+  color: #3984ed;
+}
+.brand small {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--admin-muted);
+  letter-spacing: 0.02em;
+}
+.navigation {
+  flex: 1;
+  padding-top: 28px;
+}
+.sectionLabel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 12px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--admin-muted);
+}
+.sectionLabel > span:last-child {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+.navItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 11px 12px;
+  margin-bottom: 7px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  text-align: left;
+  color: var(--admin-muted);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+.navItem:hover {
+  background: var(--admin-icon);
+  color: var(--admin-ink);
+}
+.navItem:focus-visible,
+.logout:focus-visible {
+  outline: 2px solid #3984ed;
+  outline-offset: 3px;
+}
+.navIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 35px;
+  height: 35px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--rw-surface);
+}
+.navTitle {
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.navIndex {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+}
+/* # Use an ink selection with a small blue signal, rather than coloring the whole rail. */
+.navItem[aria-current="page"] {
+  color: #f7faff;
+  background: var(--admin-active);
+  border-color: #ffffff0a;
+  box-shadow: 0 5px 12px #0f1f3410;
+}
+.navItem[aria-current="page"] .navIcon {
+  color: #a6ccff;
+  background: #ffffff0c;
+  border-color: #ffffff1a;
+}
+.navItem[aria-current="page"] .navIndex {
+  color: #92c3ff;
+  opacity: 1;
+}
+.navItem[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  width: 3px;
+  height: 22px;
+  top: 50%;
+  left: -8px;
+  border-radius: 3px;
+  background: #3984ed;
+  transform: translateY(-50%);
+}
+.ticketCount {
+  min-width: 21px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: #e2555515;
+  color: #d64747;
+  font-size: 12px;
+  text-align: center;
+}
+.navItem[aria-current="page"] .ticketCount {
+  color: #ffd5d5;
+  background: #f06c6c30;
+}
+.sidebarFooter {
+  margin-top: 60px;
+  padding: 18px 9px 0;
+  border-top: 1px solid var(--admin-line);
+}
+.workspaceLabel {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 15px;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+.workspaceLabel > span {
+  height: 7px;
+  width: 7px;
+  border: 2px solid #3984ed;
+  border-radius: 50%;
+}
+.logout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--admin-muted);
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.logout:hover {
+  color: var(--admin-ink);
+}
+/* # min-width:0 contains wide data tables inside the content column, avoiding page overflow. */
+.content {
+  flex: 1;
+  min-width: 0;
+  padding: 32px clamp(20px, 2.3vw, 40px);
+}
+.pageHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+.pageHeader h1 {
+  font-family: inherit;
+  font-size: clamp(26px, 2vw, 32px);
+  letter-spacing: -0.035em;
+}
+.pageHeader p {
+  font-size: 15px;
+  line-height: 1.65;
+  max-width: 620px;
+}
+.headerActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (min-width: 768px) {
+  .sidebar {
+    min-height: calc(100dvh - 40px);
+  }
+}
+@media (max-width: 1100px) {
+  .pageHeader {
+    flex-direction: column;
+  }
+  .headerActions {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 767px) {
+  .sidebar {
+    flex: none;
+    width: 100%;
+    padding: 18px;
+    border-right: 0;
+    border-bottom: 1px solid var(--admin-line);
+  }
+  .brand {
+    padding: 0 2px 18px;
+  }
+  .navigation {
+    padding-top: 18px;
+  }
+  .sectionLabel {
+    margin-bottom: 10px;
+  }
+  .navList {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 2px;
+  }
+  .navItem {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 48px;
+    padding: 8px 12px;
+    margin: 0;
+  }
+  .navIcon {
+    flex-basis: 29px;
+    height: 29px;
+  }
+  .navTitle {
+    white-space: nowrap;
+    font-size: 14px;
+  }
+  .navIndex {
+    display: none;
+  }
+  .navItem[aria-current="page"]::before {
+    display: none;
+  }
+  .sidebarFooter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+    padding: 12px 2px 0;
+  }
+  .workspaceLabel {
+    margin: 0;
+  }
+  .logout {
+    width: auto;
+    padding: 0;
+  }
+  .content {
+    padding: 24px 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .navItem {
+    transition: none;
+  }
+}
