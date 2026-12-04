@@ -30,6 +30,7 @@ import Header from "../components/Header";
 import Sidebar from "../components/Sidebar";
 import AccountAvatar from "../components/AccountAvatar";
 import ChangePasswordModal from "../components/profile/ChangePasswordModal";
+import RememberedBrowsers from "../components/profile/RememberedBrowsers";
 import {
   ActivityMap,
   ErrorNote,
@@ -478,6 +479,7 @@ export default function ProfilePage() {
             hidden={activeTab !== "security"}
           >
             <div className={styles.securityGrid}>
+              <RememberedBrowsers />
               <PasswordVault
                 disabled={!username}
                 onOpen={() => setPasswordOpen(true)}

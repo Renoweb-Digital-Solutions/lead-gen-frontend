@@ -8,7 +8,10 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import PublicChatbot from "./components/chatbot/PublicChatbot";
 
-export default function ClientProviders({ children }) {
+export default function ClientProviders({
+  children,
+  developmentLogin = false,
+}) {
   const [isDark] = useSessionState("renoweb-theme-dark", false);
   const pathname = usePathname();
 
@@ -25,7 +28,7 @@ export default function ClientProviders({ children }) {
   }, [isDark, pathname]);
 
   return (
-    <AuthProvider>
+    <AuthProvider developmentLogin={developmentLogin}>
       {children}
       <FloatingSupportButton />
       {/* # The website assistant is restricted to signed-out public pages. */}

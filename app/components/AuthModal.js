@@ -3,17 +3,38 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
-import { Mail, Lock, User, ArrowRight, Loader2, Target, Briefcase, Zap, X, KeyRound, CheckCircle, Eye, EyeOff } from "lucide-react";
+import {
+  Mail,
+  Lock,
+  User,
+  ArrowRight,
+  Loader2,
+  Target,
+  Briefcase,
+  Zap,
+  X,
+  KeyRound,
+  CheckCircle,
+  Eye,
+  EyeOff,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../lib/AuthContext";
-import { apiForgotPassword, apiVerifyOtp, apiResetPassword, apiResendChallenge } from "../lib/api";
+import {
+  apiForgotPassword,
+  apiVerifyOtp,
+  apiResetPassword,
+  apiResendChallenge,
+} from "../lib/api";
 
 import GoogleAuthButton from "./GoogleAuthButton";
 
 // # Unmounting the form clears OTPs, password inputs and popup state on every close.
 export default function AuthModal({ isOpen, onClose }) {
   // # Escape page/header stacking contexts so navigation cannot paint over the dialog.
-  return isOpen && typeof document !== "undefined" ? createPortal(<AuthModalContent onClose={onClose} />, document.body) : null;
+  return isOpen && typeof document !== "undefined"
+    ? createPortal(<AuthModalContent onClose={onClose} />, document.body)
+    : null;
 }
 
 function AuthModalContent({ onClose }) {
@@ -26,7 +47,7 @@ function AuthModalContent({ onClose }) {
   const [resendTimer, setResendTimer] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
-  
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -35,8 +56,18 @@ function AuthModalContent({ onClose }) {
   // # Challenges are memory-only and cannot create a session before OTP succeeds.
   const [challenge, setChallenge] = useState(null);
   const [googleBusy, setGoogleBusy] = useState(false);
-  const { signup, requestLoginOtp, verifyLoginOtp } = useAuth();
+  const [rememberDevice, setRememberDevice] = useState(false);
+  const { signup, requestLoginOtp, verifyLoginOtp, acceptVerifiedSession } =
+    useAuth();
   const beginVerification = (result) => {
+    // # FastAPI can complete login immediately in development or on a trusted browser.
+    if (result.access_token) {
+      acceptVerifiedSession(result);
+      onClose();
+      router.push("/dashboard");
+      return;
+    }
+    setRememberDevice(false);
     setChallenge(result);
     setUsername(result.suggested_username || username);
     setPassword("");
@@ -56,7 +87,10 @@ function AuthModalContent({ onClose }) {
 
   useEffect(() => {
     let interval;
-    if ((viewMode === "verify-otp" || viewMode === "verify-login-otp") && resendTimer > 0) {
+    if (
+      (viewMode === "verify-otp" || viewMode === "verify-login-otp") &&
+      resendTimer > 0
+    ) {
       interval = setInterval(() => {
         setResendTimer((prev) => prev - 1);
       }, 1000);
@@ -96,7 +130,12 @@ function AuthModalContent({ onClose }) {
         const res = await requestLoginOtp(email, password);
         beginVerification(res);
       } else if (viewMode === "verify-login-otp") {
-        await verifyLoginOtp(challenge, otp, challenge.needs_username ? username : undefined);
+        await verifyLoginOtp(
+          challenge,
+          otp,
+          challenge.needs_username ? username : undefined,
+          rememberDevice,
+        );
         onClose();
         router.push("/dashboard");
       } else if (viewMode === "signup") {
@@ -111,11 +150,13 @@ function AuthModalContent({ onClose }) {
         const res = await apiVerifyOtp(email, otp);
         setSuccessMsg(res.message || "OTP verified.");
         // Add a small artificial delay for better UX so the loading state is visible
-        await new Promise(resolve => setTimeout(resolve, 800));
+        await new Promise((resolve) => setTimeout(resolve, 800));
         setViewMode("reset-password");
       } else if (viewMode === "reset-password") {
         const res = await apiResetPassword(email, otp, newPassword);
-        setSuccessMsg(res.message || "Password reset successfully. You can now log in.");
+        setSuccessMsg(
+          res.message || "Password reset successfully. You can now log in.",
+        );
         setViewMode("login");
         setPassword("");
         setOtp("");
@@ -130,30 +171,53 @@ function AuthModalContent({ onClose }) {
 
   const renderTitle = () => {
     switch (viewMode) {
-      case "login": return "Welcome Back";
-      case "signup": return "Create Account";
-      case "forgot-password": return "Reset Password";
-      case "verify-otp": return "Enter OTP";
-      case "verify-login-otp": return challenge?.needs_username ? "Make It Yours" : "Check Your Email";
-      case "reset-password": return "New Password";
-      default: return "Welcome";
+      case "login":
+        return "Welcome Back";
+      case "signup":
+        return "Create Account";
+      case "forgot-password":
+        return "Reset Password";
+      case "verify-otp":
+        return "Enter OTP";
+      case "verify-login-otp":
+        return challenge?.needs_username ? "Make It Yours" : "Check Your Email";
+      case "reset-password":
+        return "New Password";
+      default:
+        return "Welcome";
     }
   };
 
   const renderSubtitle = () => {
     switch (viewMode) {
-      case "login": return "Sign in to access your pipeline.";
-      case "signup": return "Sign up to start generating premium leads.";
-      case "forgot-password": return "Enter your email to receive a recovery OTP.";
-      case "verify-otp": return "Check your email for the 6-digit OTP.";
-      case "verify-login-otp": return challenge?.needs_username ? "Choose your username and enter the verification code to finish signing up." : challenge?.intent === "signup" ? "Verify your email to finish creating your account." : "Enter the six-digit code to securely finish signing in.";
-      case "reset-password": return "Create a strong new password.";
-      default: return "";
+      case "login":
+        return "Sign in to access your pipeline.";
+      case "signup":
+        return "Sign up to start generating premium leads.";
+      case "forgot-password":
+        return "Enter your email to receive a recovery OTP.";
+      case "verify-otp":
+        return "Check your email for the 6-digit OTP.";
+      case "verify-login-otp":
+        return challenge?.needs_username
+          ? "Choose your username and enter the verification code to finish signing up."
+          : challenge?.intent === "signup"
+            ? "Verify your email to finish creating your account."
+            : "Enter the six-digit code to securely finish signing in.";
+      case "reset-password":
+        return "Create a strong new password.";
+      default:
+        return "";
     }
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Account authentication" className="fixed inset-0 z-[10000] isolate flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Account authentication"
+      className="fixed inset-0 z-[10000] isolate flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+    >
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -163,7 +227,6 @@ function AuthModalContent({ onClose }) {
       >
         {/* Left Side: Form */}
         <div className="w-full md:w-1/2 p-7 sm:p-10 lg:p-12 flex flex-col relative overflow-y-auto">
-          
           <button
             onClick={onClose}
             aria-label="Close authentication"
@@ -171,7 +234,7 @@ function AuthModalContent({ onClose }) {
           >
             <X className="w-5 h-5" />
           </button>
-          
+
           <div className="absolute top-8 left-10">
             <div className="flex items-center gap-2 font-black text-2xl tracking-tighter">
               <span className="text-[#023dbb]">RENO</span>
@@ -188,25 +251,59 @@ function AuthModalContent({ onClose }) {
             </p>
 
             {error && (
-              <div role="alert" className="mb-6 p-3 bg-red-50 border border-red-200 text-red-600 text-sm rounded-xl font-medium">
+              <div
+                role="alert"
+                className="mb-6 p-3 bg-red-50 border border-red-200 text-red-600 text-sm rounded-xl font-medium"
+              >
                 {error}
               </div>
             )}
             {successMsg && (
-              <div role="status" className="mb-6 p-3 bg-green-50 border border-green-200 text-green-600 text-sm rounded-xl font-medium flex items-center gap-2">
+              <div
+                role="status"
+                className="mb-6 p-3 bg-green-50 border border-green-200 text-green-600 text-sm rounded-xl font-medium flex items-center gap-2"
+              >
                 <CheckCircle className="w-4 h-4" />
                 {successMsg}
               </div>
             )}
 
             {(viewMode === "login" || viewMode === "signup") && (
-              <GoogleAuthButton intent={viewMode === "signup" ? "signup" : "signin"} disabled={loading || googleBusy}
-                onVerified={beginVerification} onError={handleGoogleError} onBusyChange={setGoogleBusy} />
+              <GoogleAuthButton
+                intent={viewMode === "signup" ? "signup" : "signin"}
+                disabled={loading || googleBusy}
+                onVerified={beginVerification}
+                onError={handleGoogleError}
+                onBusyChange={setGoogleBusy}
+              />
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
-              
-              {(viewMode === "signup" || (viewMode === "verify-login-otp" && challenge?.needs_username)) && (
+              {/* # Trust is opt-in after Google and email verification; shared browsers stay untrusted. */}
+              {viewMode === "verify-login-otp" && challenge?.browser_secret && (
+                <label className="flex items-start gap-3 text-sm text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={rememberDevice}
+                    onChange={(event) =>
+                      setRememberDevice(event.target.checked)
+                    }
+                    disabled={loading}
+                    className="mt-1 accent-[#023dbb]"
+                  />
+                  <span>
+                    Remember this browser for 30 days.
+                    <span className="block text-xs mt-1">
+                      Skip email codes after Google sign-in here. Use only on a
+                      private device.
+                    </span>
+                  </span>
+                </label>
+              )}
+
+              {(viewMode === "signup" ||
+                (viewMode === "verify-login-otp" &&
+                  challenge?.needs_username)) && (
                 <div>
                   <label className="text-[13px] font-bold text-[#191919] block mb-1.5 uppercase tracking-wide">
                     Username
@@ -312,13 +409,18 @@ function AuthModalContent({ onClose }) {
                       className="absolute inset-y-0 right-3 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
                       tabIndex="-1"
                     >
-                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                      {showPassword ? (
+                        <EyeOff className="w-5 h-5" />
+                      ) : (
+                        <Eye className="w-5 h-5" />
+                      )}
                     </button>
                   </div>
                 </div>
               )}
 
-              {(viewMode === "verify-otp" || viewMode === "verify-login-otp") && (
+              {(viewMode === "verify-otp" ||
+                viewMode === "verify-login-otp") && (
                 <div>
                   <div className="flex justify-between items-center mb-1.5">
                     <label className="text-[13px] font-bold text-[#191919] block uppercase tracking-wide">
@@ -330,7 +432,9 @@ function AuthModalContent({ onClose }) {
                       onClick={handleResendOtp}
                       className="text-[12px] font-semibold text-[#308fef] hover:text-[#023dbb] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {resendTimer > 0 ? `Resend OTP (${resendTimer}s)` : "Resend OTP"}
+                      {resendTimer > 0
+                        ? `Resend OTP (${resendTimer}s)`
+                        : "Resend OTP"}
                     </button>
                   </div>
                   <div className="relative">
@@ -348,7 +452,9 @@ function AuthModalContent({ onClose }) {
                       autoFocus
                       placeholder="123456"
                       value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      onChange={(e) =>
+                        setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
                     />
                   </div>
                 </div>
@@ -377,7 +483,11 @@ function AuthModalContent({ onClose }) {
                       className="absolute inset-y-0 right-3 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
                       tabIndex="-1"
                     >
-                      {showNewPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                      {showNewPassword ? (
+                        <EyeOff className="w-5 h-5" />
+                      ) : (
+                        <Eye className="w-5 h-5" />
+                      )}
                     </button>
                   </div>
                 </div>
@@ -396,7 +506,10 @@ function AuthModalContent({ onClose }) {
                     {viewMode === "signup" && "Create Account"}
                     {viewMode === "forgot-password" && "Send OTP"}
                     {viewMode === "verify-otp" && "Verify OTP"}
-                    {viewMode === "verify-login-otp" && (challenge?.intent === "signup" ? "Verify & Create Account" : "Verify & Continue")}
+                    {viewMode === "verify-login-otp" &&
+                      (challenge?.intent === "signup"
+                        ? "Verify & Create Account"
+                        : "Verify & Continue")}
                     {viewMode === "reset-password" && "Reset Password"}
                     <ArrowRight className="w-5 h-5" />
                   </>
@@ -405,7 +518,7 @@ function AuthModalContent({ onClose }) {
             </form>
 
             <div className="mt-8 text-center space-y-3">
-              {(viewMode === "login" || viewMode === "signup") ? (
+              {viewMode === "login" || viewMode === "signup" ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -417,7 +530,9 @@ function AuthModalContent({ onClose }) {
                   }}
                   className="text-sm font-semibold text-gray-500 hover:text-[#308fef] transition-colors"
                 >
-                  {viewMode === "login" ? "Don't have an account? Sign up" : "Already have an account? Sign in"}
+                  {viewMode === "login"
+                    ? "Don't have an account? Sign up"
+                    : "Already have an account? Sign in"}
                 </button>
               ) : (
                 <button
@@ -440,7 +555,7 @@ function AuthModalContent({ onClose }) {
         {/* Right Side: Animated Illustration */}
         <div className="hidden md:flex w-1/2 bg-[#023dbb] relative overflow-hidden flex-col items-center justify-center p-10 text-white">
           <div className="absolute inset-0 bg-gradient-to-br from-[#023dbb] via-[#4460ef] to-[#308fef] opacity-90" />
-          
+
           {/* Animated background circles */}
           <motion.div
             animate={{ scale: [1, 1.2, 1], opacity: [0.3, 0.2, 0.3] }}
@@ -449,7 +564,12 @@ function AuthModalContent({ onClose }) {
           />
           <motion.div
             animate={{ scale: [1, 1.5, 1], opacity: [0.2, 0.4, 0.2] }}
-            transition={{ duration: 10, repeat: Infinity, ease: "easeInOut", delay: 1 }}
+            transition={{
+              duration: 10,
+              repeat: Infinity,
+              ease: "easeInOut",
+              delay: 1,
+            }}
             className="absolute -bottom-32 -left-32 w-[30rem] h-[30rem] bg-[#ffc857] rounded-full mix-blend-screen filter blur-3xl"
           />
 
@@ -464,7 +584,8 @@ function AuthModalContent({ onClose }) {
                 <span className="text-[#ffc857]">Lead Generation</span>
               </h3>
               <p className="text-[#4ec8ef] text-lg font-medium mb-10 opacity-90">
-                Unlock high-quality prospects with our advanced AI-driven pipeline.
+                Unlock high-quality prospects with our advanced AI-driven
+                pipeline.
               </p>
             </motion.div>
 
@@ -473,7 +594,11 @@ function AuthModalContent({ onClose }) {
               {/* Central Node */}
               <motion.div
                 animate={{ y: [-5, 5, -5] }}
-                transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+                transition={{
+                  duration: 4,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                }}
                 className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 bg-surface rounded-2xl shadow-[0_0_40px_rgba(255,255,255,0.2)] flex items-center justify-center z-20"
               >
                 <Target className="w-12 h-12 text-[#023dbb]" />
@@ -482,7 +607,12 @@ function AuthModalContent({ onClose }) {
               {/* Floating Cards */}
               <motion.div
                 animate={{ y: [-10, 10, -10], x: [-5, 5, -5] }}
-                transition={{ duration: 5, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
+                transition={{
+                  duration: 5,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                  delay: 0.5,
+                }}
                 className="absolute top-4 left-4 w-16 h-16 bg-[#ffc857] rounded-xl flex items-center justify-center shadow-lg z-10 opacity-90 backdrop-blur-md border border-white/20"
               >
                 <Briefcase className="w-8 h-8 text-[#191919]" />
@@ -490,14 +620,23 @@ function AuthModalContent({ onClose }) {
 
               <motion.div
                 animate={{ y: [10, -10, 10], x: [5, -5, 5] }}
-                transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", delay: 1.5 }}
+                transition={{
+                  duration: 6,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                  delay: 1.5,
+                }}
                 className="absolute bottom-4 right-4 w-16 h-16 bg-[#4ec8ef] rounded-xl flex items-center justify-center shadow-lg z-10 opacity-90 backdrop-blur-md border border-white/20"
               >
                 <Zap className="w-8 h-8 text-[#023dbb]" />
               </motion.div>
 
               {/* Connecting Lines */}
-              <svg className="absolute inset-0 w-full h-full z-0 opacity-30" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <svg
+                className="absolute inset-0 w-full h-full z-0 opacity-30"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+              >
                 <motion.path
                   d="M 20 20 Q 50 50 80 80"
                   fill="none"

@@ -31,13 +31,20 @@ import { AnalyticsProvider } from "./components/AnalyticsProvider";
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${inter.variable} ${oswald.variable}`} data-scroll-behavior="smooth">
+    <html
+      lang="en"
+      className={`${inter.variable} ${oswald.variable}`}
+      data-scroll-behavior="smooth"
+    >
       <head />
       <body>
         <AnalyticsProvider>
           <BetaBanner />
           <ScrollProgressLine />
-          <ClientProviders>
+          {/* # Read APP_ENV on the server; only this nonsecret UI hint crosses into React. */}
+          <ClientProviders
+            developmentLogin={process.env.APP_ENV === "development"}
+          >
             {children}
           </ClientProviders>
         </AnalyticsProvider>

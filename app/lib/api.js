@@ -38,11 +38,15 @@ async function fetchWithAuth(endpoint, options = {}) {
 // # Preview fixes the date window. Confirmation reuses its UUID so network retries
 // # cannot accidentally clear a second, later period of delivery tracking.
 export async function previewLeadTrackingReset(days) {
-  const response = await fetchWithAuth(`/leads/tracking/reset-preview?days=${days}`, {
-    cache: "no-store",
-  });
+  const response = await fetchWithAuth(
+    `/leads/tracking/reset-preview?days=${days}`,
+    {
+      cache: "no-store",
+    },
+  );
   const payload = await response.json();
-  if (!response.ok) throw new Error(payload.detail || "Could not preview lead tracking.");
+  if (!response.ok)
+    throw new Error(payload.detail || "Could not preview lead tracking.");
   return payload;
 }
 
@@ -59,7 +63,9 @@ export async function confirmLeadTrackingReset(preview) {
   });
   const payload = await response.json();
   if (!response.ok) {
-    const error = new Error(payload.detail || "Could not confirm the reset. Retry this same reset.");
+    const error = new Error(
+      payload.detail || "Could not confirm the reset. Retry this same reset.",
+    );
     error.status = response.status;
     throw error;
   }
@@ -91,14 +97,29 @@ export async function adminEmailApi(path = "/studio", data, method = "POST") {
 }
 
 // # Feedback requests use authenticated endpoints and preserve retry/cooldown status codes.
-export async function feedbackApi(path = "/feedback/eligibility", data, signal) {
+export async function feedbackApi(
+  path = "/feedback/eligibility",
+  data,
+  signal,
+) {
   const res = await fetchWithAuth(path, {
-    method: data === undefined ? "GET" : "POST", cache: "no-store", signal,
-    ...(data === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
+    method: data === undefined ? "GET" : "POST",
+    cache: "no-store",
+    signal,
+    ...(data === undefined
+      ? {}
+      : {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }),
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const error = new Error(typeof payload.detail === "string" ? payload.detail : "Feedback could not be saved. Please try again.");
+    const error = new Error(
+      typeof payload.detail === "string"
+        ? payload.detail
+        : "Feedback could not be saved. Please try again.",
+    );
     error.status = res.status;
     throw error;
   }
@@ -109,18 +130,24 @@ export async function feedbackApi(path = "/feedback/eligibility", data, signal) 
 // # Errors retain machine-readable account-switch hints while displaying plain text.
 export async function identityApi(path, body, form = false, signal) {
   // # FastAPI owns OTP verification and the mandatory starter-tier signup call.
-  const res = await fetch(`${BASE_URL}/auth${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": form
-        ? "application/x-www-form-urlencoded"
-        : "application/json",
+  // # Only trust-sensitive operations use the same-origin HttpOnly-cookie proxy.
+  const useDeviceProxy =
+    path === "/google/signin/exchange" || path === "/verify-challenge";
+  const res = await fetch(
+    useDeviceProxy ? `/api/identity${path}` : `${BASE_URL}/auth${path}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": form
+          ? "application/x-www-form-urlencoded"
+          : "application/json",
+      },
+      body: form ? new URLSearchParams(body) : JSON.stringify(body),
+      cache: "no-store",
+      // # Popup cancellation aborts pending status/exchange calls as well as UI timers.
+      signal,
     },
-    body: form ? new URLSearchParams(body) : JSON.stringify(body),
-    cache: "no-store",
-    // # Popup cancellation aborts pending status/exchange calls as well as UI timers.
-    signal,
-  });
+  );
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = payload.detail;
@@ -128,7 +155,7 @@ export async function identityApi(path, body, form = false, signal) {
       typeof detail === "string"
         ? detail
         : detail?.message ||
-            "We could not complete authentication. Please try again.",
+          "We could not complete authentication. Please try again.",
     );
     error.code = detail?.code;
     error.email = detail?.email;
@@ -138,19 +165,27 @@ export async function identityApi(path, body, form = false, signal) {
   return payload;
 }
 
-// # Starting login returns an OTP challenge, never a session token.
-export const apiRequestLoginOtp = (username, password) => identityApi("/request-login-otp", { username, password }, true);
+// # FastAPI returns an OTP challenge or a session when APP_ENV=development.
+export const apiRequestLoginOtp = (username, password) =>
+  identityApi("/request-login-otp", { username, password }, true);
 // # Admin requests support legacy email-as-username accounts through a scoped endpoint.
-export const apiRequestAdminLoginOtp = (username, password) => identityApi("/admin/request-login-otp", { username, password }, true);
+export const apiRequestAdminLoginOtp = (username, password) =>
+  identityApi("/admin/request-login-otp", { username, password }, true);
 export const apiLogin = apiRequestLoginOtp;
 export const apiSignup = (username, email, password) =>
   identityApi("/create-user", { username, email, password });
-export const apiVerifyLoginOtp = (challenge, otp, username) =>
+export const apiVerifyLoginOtp = (
+  challenge,
+  otp,
+  username,
+  rememberDevice = false,
+) =>
   identityApi("/verify-challenge", {
     challenge_id: challenge.challenge_id,
     browser_secret: challenge.browser_secret,
     otp,
     username,
+    remember_device: rememberDevice,
   });
 export const apiResendChallenge = (challenge) =>
   identityApi("/resend-challenge", {
@@ -324,7 +359,7 @@ export async function startPipelineJob(formState) {
       res.status === 402
         ? "You do not have enough credits for this run. Please add credits and try again."
         : (typeof detail === "string" ? detail : detail?.message) ||
-            "The pipeline could not start. Please try again.",
+          "The pipeline could not start. Please try again.",
     );
     error.status = res.status;
     error.code = res.status === 402 ? "INSUFFICIENT_CREDITS" : detail?.code;
@@ -739,13 +774,25 @@ export async function fetchAdminTickets() {
 export async function updateAdminTicket(ticketId, action, payload) {
   // # Ticket operations use existing authenticated requests and never share pipeline handlers.
   const retry = action === "resolution-email/retry";
-  const res = await fetchWithAuth(`/admin/tickets/${encodeURIComponent(ticketId)}/${action}`, {
-    method: retry ? "POST" : "PATCH",
-    ...(retry ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
-  });
+  const res = await fetchWithAuth(
+    `/admin/tickets/${encodeURIComponent(ticketId)}/${action}`,
+    {
+      method: retry ? "POST" : "PATCH",
+      ...(retry
+        ? {}
+        : {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }),
+    },
+  );
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const error = new Error(typeof data.detail === "string" ? data.detail : "Could not update the ticket. Refresh and try again.");
+    const error = new Error(
+      typeof data.detail === "string"
+        ? data.detail
+        : "Could not update the ticket. Refresh and try again.",
+    );
     error.status = res.status;
     throw error;
   }
@@ -782,11 +829,21 @@ export async function sendAnalyticsEvent(eventName, deviceId, payload = {}) {
 
 export async function fetchAnalyticsSummary(days = 30, module = "all", signal) {
   // # Reports have independent cancellation and filters; pipeline requests are untouched.
-  const res = await fetchWithAuth(`/analytics/summary?${new URLSearchParams({ days: String(days), module, version: "2" })}`, { signal });
+  const res = await fetchWithAuth(
+    `/analytics/summary?${new URLSearchParams({ days: String(days), module, version: "2" })}`,
+    { signal },
+  );
   if (!res.ok) throw new Error("Failed to fetch analytics summary");
   const report = await res.json();
   // # An older backend must show a report error rather than crash the new admin interface.
-  if (!report.metrics || !Array.isArray(report.modules) || !Array.isArray(report.funnel)) throw new Error("Customer behaviour reports are not available yet. Please try again shortly.");
+  if (
+    !report.metrics ||
+    !Array.isArray(report.modules) ||
+    !Array.isArray(report.funnel)
+  )
+    throw new Error(
+      "Customer behaviour reports are not available yet. Please try again shortly.",
+    );
   return report;
 }
 
