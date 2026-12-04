@@ -7,9 +7,9 @@ import { AlertCircle } from "lucide-react";
 export default function BetaBanner() {
   const pathname = usePathname();
 
-  // # Hide the banner for each private workspace and its nested routes. Match
-  // # path boundaries so similarly named public pages remain unaffected.
-  const isWorkspace = ["/admin", "/partners"].some(
+  // # Keep the beta notice on normal pages/dashboard, away from private
+  // # workspaces and payment receipts. Match complete route boundaries.
+  const isWorkspace = ["/admin", "/partners", "/payment"].some(
     (root) => pathname === root || pathname?.startsWith(`${root}/`),
   );
   if (isWorkspace) return null;

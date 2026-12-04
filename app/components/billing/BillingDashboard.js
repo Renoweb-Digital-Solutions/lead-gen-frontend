@@ -37,8 +37,26 @@ import s from "./Billing.module.css";
 import AccountMenu from "../AccountMenu";
 import { useSessionState } from "../../hooks/useSessionState";
 
-function Dialog({ open, onDismiss, locked = false, label, children }) {
-  const ref = useRef(null);
+function paymentResultUrl(receipt, paymentId) {
+  // # References select an authenticated receipt; no amount, signature, user
+  // # identity or success flag from the SDK is trusted or put into the URL.
+  const query = new URLSearchParams({ kind: receipt.kind, id: receipt.id });
+  if (/^pay_[A-Za-z0-9]{1,100}$/.test(paymentId || "")) {
+    query.set("paymentId", paymentId);
+  }
+  return `/payment/success?${query}`;
+}
+
+function Dialog({
+  open,
+  onDismiss,
+  locked = false,
+  label,
+  children,
+  dialogRef,
+}) {
+  const ownRef = useRef(null);
+  const ref = dialogRef || ownRef;
   useEffect(() => {
     const dialog = ref.current;
     if (open && !dialog.open) dialog.showModal();
@@ -100,6 +118,24 @@ export default function BillingDashboard() {
   const [copied, setCopied] = useState(false);
   const checkoutInFlight = useRef(false);
   const historyRequest = useRef(0);
+  const checkoutDialog = useRef(null);
+  const gatewayCheckout = useRef(null);
+  const finishCheckout = useRef(null);
+  const pendingCheckout = useRef(null);
+  const activeCheckoutToken = useRef(token);
+
+  useEffect(() => {
+    activeCheckoutToken.current = token;
+    pendingCheckout.current = null;
+    return () => {
+      // # Closing/switching accounts must not leave another user's gateway modal open.
+      activeCheckoutToken.current = null;
+      finishCheckout.current?.("dismissed");
+      finishCheckout.current = null;
+      gatewayCheckout.current?.close();
+      gatewayCheckout.current = null;
+    };
+  }, [token]);
 
   useEffect(() => {
     // # Discard account-specific dialog/filter state when the signed session
@@ -206,14 +242,19 @@ export default function BillingDashboard() {
   }, [dashboard, token, page, search, status]);
 
   useEffect(() => {
-    // # Returning from Cashfree is a reason to show the latest server records,
-    // # never evidence of payment. The transaction and subscription states decide.
+    // # Existing hosted checkouts may still return to the old settings URL.
+    // # Forward them to the same verified result page used by new purchases.
     const query = new URLSearchParams(window.location.search);
-    if (query.has("order_id") || query.has("sub_id"))
-      setMessage(
-        "Welcome back. Your latest billing records are shown below. Payment updates may take a moment to arrive.",
+    const id = query.get("sub_id") || query.get("order_id");
+    if (/^[A-Za-z0-9_-]{1,200}$/.test(id || "")) {
+      router.replace(
+        paymentResultUrl({
+          kind: query.has("sub_id") ? "subscriptions" : "orders",
+          id,
+        }),
       );
-  }, []);
+    }
+  }, [router]);
 
   const currentDashboard = dashboard?.token === token ? dashboard : null;
   const current = currentDashboard?.subscription?.data?.current;
@@ -224,6 +265,21 @@ export default function BillingDashboard() {
     setSelectedPlan(plan);
   }
 
+  async function paymentState(receipt, accountToken) {
+    const response = await fetch(
+      `/api/billing?${new URLSearchParams({ action: "status", kind: receipt.kind, id: receipt.id })}`,
+      {
+        headers: { Authorization: `Bearer ${accountToken}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(25000),
+      },
+    );
+    const data = await response.json();
+    if (!response.ok)
+      throw new Error(data.detail || "Payment status could not be confirmed.");
+    return data;
+  }
+
   async function checkout(event) {
     event.preventDefault();
     if (checkoutInFlight.current || !selectedPlan) return;
@@ -231,77 +287,171 @@ export default function BillingDashboard() {
       setCheckoutError("Enter a valid 10-digit Indian mobile number.");
       return;
     }
-    if (!sdkReady || !window.Cashfree) {
+    if (!sdkReady || !window.Razorpay) {
       setCheckoutError(
-        "Secure checkout is still loading. Please try again in a moment.",
+        "Razorpay checkout is still loading. Please try again shortly.",
       );
       return;
     }
     checkoutInFlight.current = true;
     setCheckoutBusy(true);
     setCheckoutError("");
+    const accountToken = token;
+    const chosenPlan = selectedPlan;
+    const fingerprint = `${accountToken}:${chosenPlan.id}:${phone}`;
+    let receipt;
     try {
-      // # Every deliberate submission creates a fresh checkout. Read-only MongoDB
-      // # access is for display; all payment writes stay in the payment service.
-      const response = await fetch("/api/billing", {
-        method: "POST",
-        cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ planId: selectedPlan.id, phone }),
-      });
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(result.detail || "Checkout could not be opened.");
+      // # Reuse a server-created reference when the same checkout was dismissed.
+      // # Retrying the gateway modal must not create another pending subscription.
+      receipt =
+        pendingCheckout.current?.fingerprint === fingerprint
+          ? pendingCheckout.current.receipt
+          : null;
+      if (receipt) {
+        const currentState = await paymentState(receipt, accountToken);
+        if (activeCheckoutToken.current !== accountToken) return;
+        if (currentState.paymentConfirmed) {
+          pendingCheckout.current = null;
+          setSelectedPlan(null);
+          router.push(paymentResultUrl(receipt));
+          return;
+        }
+        if (
+          ["FAILED", "EXPIRED", "CANCELLED", "COMPLETED"].includes(
+            currentState.status,
+          )
+        ) {
+          pendingCheckout.current = null;
+          throw new Error(
+            "This checkout has ended. Refresh your plans before starting another checkout.",
+          );
+        }
+        if (pendingCheckout.current?.reported) {
+          setSelectedPlan(null);
+          router.push(paymentResultUrl(receipt));
+          return;
+        }
+      } else {
+        const response = await fetch("/api/billing", {
+          method: "POST",
+          cache: "no-store",
+          signal: AbortSignal.timeout(60000),
+          headers: {
+            Authorization: `Bearer ${accountToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ planId: chosenPlan.id, phone }),
+        });
+        receipt = await response.json();
+        if (!response.ok)
+          throw new Error(receipt.detail || "Checkout could not be created.");
+      }
+      if (activeCheckoutToken.current !== accountToken) return;
+      if (
+        receipt.gateway !== "RAZORPAY" ||
+        !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(receipt.key || "") ||
+        !["orders", "subscriptions"].includes(receipt.kind) ||
+        !/^(order|sub)_[A-Za-z0-9]+$/.test(receipt.providerId || "")
+      )
+        throw new Error(
+          "The server returned an invalid Razorpay checkout reference. Refresh billing before retrying.",
+        );
+      pendingCheckout.current = { fingerprint, receipt };
       const url = new URL(window.location.href);
       url.searchParams.delete("order_id");
       url.searchParams.delete("sub_id");
       window.history.replaceState(window.history.state, "", url.toString());
-      if (result.session.startsWith("https://")) {
-        const destination = new URL(result.session);
-        if (
-          !destination.hostname.endsWith(".cashfree.com") ||
-          destination.username ||
-          destination.password
-        )
-          throw new Error("Unsupported checkout destination.");
-        window.location.assign(destination.href);
+      // # Native <dialog> uses the browser top layer. Close it before opening
+      // # Razorpay's iframe so the payment modal remains visible and interactive.
+      checkoutDialog.current?.close();
+      setSelectedPlan(null);
+      let reportedPaymentId;
+      const outcome = await new Promise((resolve, reject) => {
+        let finished = false;
+        let paymentFailed = false;
+        const finish = (value) => {
+          if (!finished) {
+            finished = true;
+            resolve(value);
+          }
+        };
+        finishCheckout.current = finish;
+        const instance = new window.Razorpay({
+          key: receipt.key,
+          name: "Simpleads",
+          description: receipt.description,
+          ...(receipt.kind === "subscriptions"
+            ? { subscription_id: receipt.providerId }
+            : {
+                order_id: receipt.providerId,
+                amount: receipt.amount,
+                currency: receipt.currency,
+              }),
+          prefill: receipt.prefill,
+          theme: { color: "#1e61ed" },
+          // # This callback is only a prompt to read server state, never proof of payment.
+          handler: (response) => {
+            reportedPaymentId = response?.razorpay_payment_id;
+            finish("reported");
+          },
+          modal: {
+            ondismiss: () => finish(paymentFailed ? "failed" : "dismissed"),
+          },
+        });
+        instance.on("payment.failed", () => {
+          paymentFailed = true;
+        });
+        gatewayCheckout.current = instance;
+        try {
+          instance.open();
+        } catch (error) {
+          reject(error);
+        }
+      });
+      gatewayCheckout.current = null;
+      finishCheckout.current = null;
+      if (activeCheckoutToken.current !== accountToken) return;
+      if (outcome !== "reported") {
+        setMessage(
+          outcome === "failed"
+            ? "The payment attempt did not complete. Refresh billing before retrying."
+            : "Checkout closed. No payment has been confirmed here; refresh billing if you completed a payment.",
+        );
+        setRefreshKey((value) => value + 1);
         return;
       }
-      const cashfree = window.Cashfree({ mode: result.mode });
-      const outcome =
-        result.kind === "subscriptions"
-          ? await cashfree.subscriptionsCheckout({
-              subsSessionId: result.session,
-              redirectTarget: "_self",
-            })
-          : await cashfree.checkout({
-              paymentSessionId: result.session,
-              redirectTarget: "_self",
-            });
-      if (outcome?.error)
-        throw new Error(
-          outcome.error.message || "Checkout could not be opened.",
-        );
-      setSelectedPlan(null);
-      setMessage(
-        "Checkout returned. Your billing records will reflect the payment once it is confirmed.",
-      );
-      setRefreshKey((value) => value + 1);
+      // # Keep the receipt after a gateway callback until server confirmation.
+      // # A delayed webhook/status timeout must not turn a retry into a second charge.
+      pendingCheckout.current = { fingerprint, receipt, reported: true };
+      // # The result page owns bounded read-only polling, including webhook
+      // # delays. Navigation itself must never be interpreted as a paid receipt.
+      router.push(paymentResultUrl(receipt, reportedPaymentId));
     } catch (error) {
-      setCheckoutError(error.message || "Checkout could not be opened.");
+      if (activeCheckoutToken.current === accountToken) {
+        if (gatewayCheckout.current) {
+          gatewayCheckout.current.close();
+          gatewayCheckout.current = null;
+        }
+        setSelectedPlan(chosenPlan);
+        setCheckoutError(
+          error.message ||
+            "Checkout could not be opened. Refresh billing before retrying.",
+        );
+      }
     } finally {
+      finishCheckout.current = null;
       checkoutInFlight.current = false;
-      setCheckoutBusy(false);
+      if (activeCheckoutToken.current === accountToken) setCheckoutBusy(false);
     }
   }
 
   async function copyReference() {
     try {
       await navigator.clipboard.writeText(
-        selectedTransaction.paymentId || selectedTransaction.id,
+        selectedTransaction.paymentId ||
+          selectedTransaction.subscriptionId ||
+          selectedTransaction.orderId ||
+          selectedTransaction.id,
       );
       setCopied(true);
     } catch {
@@ -322,11 +472,11 @@ export default function BillingDashboard() {
   return (
     <div className={s.shell} data-theme={isDark ? "dark" : "light"}>
       <Script
-        src="https://sdk.cashfree.com/js/v3/cashfree.js"
+        src="https://checkout.razorpay.com/v1/checkout.js"
         onReady={() => setSdkReady(true)}
         onError={() =>
           setMessage(
-            "Cashfree checkout could not load. You can still view your billing details.",
+            "Razorpay checkout could not load. You can still view your billing details.",
           )
         }
       />
@@ -409,10 +559,15 @@ export default function BillingDashboard() {
         {error && <Notice error>{error}</Notice>}
         <div id="membership" className={s.membershipGrid}>
           <SubscriptionCard
+            onViewPending={() => {
+              setStatus("pending");
+              setPage(1);
+            }}
             loading={loading}
             section={currentDashboard?.subscription || unavailable}
           />
           <AccountCard
+            pending={currentDashboard?.subscription?.data?.pending}
             loading={loading}
             account={currentDashboard?.account}
             current={current}
@@ -451,7 +606,7 @@ export default function BillingDashboard() {
           <span>SimpleAds ? Account & billing</span>
           <span>
             <ShieldCheck size={13} />
-            Payments by Cashfree
+            Payments by Razorpay
             <span className={s.footerDot} />
             <a
               href="https://db-ip.com"
@@ -464,6 +619,7 @@ export default function BillingDashboard() {
         </footer>
       </main>
       <Dialog
+        dialogRef={checkoutDialog}
         open={!!selectedPlan}
         onDismiss={() => setSelectedPlan(null)}
         locked={checkoutBusy}
@@ -490,6 +646,14 @@ export default function BillingDashboard() {
                 <small>{cadence(selectedPlan)}</small>
               </strong>
             </div>
+            {current &&
+              !current.isFree &&
+              current.planId !== selectedPlan.id && (
+                <Notice>
+                  Changing plans replaces your current plan and unused credits
+                  after payment confirmation.
+                </Notice>
+              )}
             <form onSubmit={checkout}>
               <label className={s.phoneLabel} htmlFor="billing-phone">
                 Mobile number<span>Required by the payment gateway</span>
@@ -531,7 +695,7 @@ export default function BillingDashboard() {
             </form>
             <p className={s.secureNote}>
               <LockKeyhole size={13} />
-              Your payment details are entered securely on Cashfree.
+              Your payment details are entered securely on Razorpay.
             </p>
           </>
         )}
@@ -539,15 +703,27 @@ export default function BillingDashboard() {
       <Dialog
         open={!!selectedTransaction}
         onDismiss={() => setSelectedTransaction(null)}
-        label="Transaction details"
+        label={
+          selectedTransaction?.isCheckout
+            ? "Checkout details"
+            : "Transaction details"
+        }
       >
         {selectedTransaction && (
           <>
             <span className={s.dialogIcon}>
               <ArrowUpRight size={23} />
             </span>
-            <span className={s.sectionKicker}>TRANSACTION RECORD</span>
-            <h2>Payment details.</h2>
+            <span className={s.sectionKicker}>
+              {selectedTransaction.isCheckout
+                ? "UNPAID CHECKOUT"
+                : "TRANSACTION RECORD"}
+            </span>
+            <h2>
+              {selectedTransaction.isCheckout
+                ? "Checkout details."
+                : "Payment details."}
+            </h2>
             <div className={s.receiptAmount}>
               {money(selectedTransaction.amount, selectedTransaction.currency)}
             </div>
@@ -587,18 +763,31 @@ export default function BillingDashboard() {
                 </dd>
               </div>
               <div>
-                <dt>Payment reference</dt>
+                <dt>
+                  {selectedTransaction.isCheckout
+                    ? "Checkout reference"
+                    : "Payment reference"}
+                </dt>
                 <dd>
-                  {selectedTransaction.paymentId || selectedTransaction.id}
+                  {selectedTransaction.paymentId ||
+                    selectedTransaction.subscriptionId ||
+                    selectedTransaction.orderId ||
+                    selectedTransaction.id}
                 </dd>
               </div>
             </dl>
             <button className={s.copyButton} onClick={copyReference}>
               {copied ? <Check size={15} /> : <Copy size={15} />}
-              {copied ? "Reference copied" : "Copy payment reference"}
+              {copied
+                ? "Reference copied"
+                : selectedTransaction.isCheckout
+                  ? "Copy checkout reference"
+                  : "Copy payment reference"}
             </button>
             <p className={s.receiptNote}>
-              This is a payment record, not a tax invoice.
+              {selectedTransaction.isCheckout
+                ? "This is an unpaid checkout attempt, not a successful payment or an active subscription."
+                : "This is a payment record, not a tax invoice."}
               {selectedTransaction.amount === 0
                 ? " A zero-value record may represent gateway authorization rather than a plan charge."
                 : ""}

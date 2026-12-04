@@ -70,7 +70,41 @@ function SubscriptionWaves() {
   );
 }
 
-export function SubscriptionCard({ section, loading }) {
+function PendingUpgrade({ pending, onViewPending }) {
+  return (
+    <section className={s.pendingMembership} aria-label="Pending plan checkout">
+      <div className={s.pendingHeading}>
+        <span>YOUR PENDING UPGRADE</span>
+        <span className={s.pendingBadge}>Awaiting payment</span>
+      </div>
+      <h2>{pending.name}</h2>
+      <div className={s.pendingPrice}>
+        {money(pending.amount, pending.currency)}
+        <span> / {cadence(pending).replace(/^per /, "")}</span>
+      </div>
+      <p>
+        This plan was selected for checkout, but the payment database has not
+        recorded a completed payment or active membership for it.
+      </p>
+      <dl>
+        <div>
+          <dt>Checkout created</dt>
+          <dd>{day(pending.createdAt)}</dd>
+        </div>
+        <div>
+          <dt>Authorization</dt>
+          <dd>{statusLabel(pending.authStatus)}</dd>
+        </div>
+      </dl>
+      <div className={s.pendingReference}>{pending.id}</div>
+      <a href="#history" onClick={onViewPending}>
+        View pending checkout activity <ArrowDownLeft size={17} />
+      </a>
+    </section>
+  );
+}
+
+export function SubscriptionCard({ section, loading, onViewPending }) {
   if (loading) return <Skeleton />;
   if (section?.error)
     return (
@@ -79,6 +113,9 @@ export function SubscriptionCard({ section, loading }) {
       </div>
     );
   const sub = section?.data?.current;
+  const pending = section?.data?.pending;
+  if (!sub && pending)
+    return <PendingUpgrade pending={pending} onViewPending={onViewPending} />;
   if (!sub)
     return (
       <section className={`${s.subscription} ${s.emptySubscription}`}>
@@ -118,116 +155,121 @@ export function SubscriptionCard({ section, loading }) {
   const entitledCancellation =
     sub.cancelAtPeriodEnd || ["CANCELLED", "COMPLETED"].includes(sub.status);
   return (
-    <section className={s.subscription}>
-      <div className={s.heroGlow} aria-hidden="true" />
-      <SubscriptionWaves />
-      <div className={s.subscriptionTop}>
-        <span className={s.eyebrowLight}>
-          <span className={s.liveDot} /> YOUR CURRENT MEMBERSHIP
-        </span>
-        <span className={s.heroBadge}>
-          {entitledCancellation ? "Ends this cycle" : statusLabel(sub.status)}
-        </span>
-      </div>
-      <div className={s.subscriptionBody}>
-        <div>
-          <span className={s.membershipType}>
-            {sub.isFree ? "STARTER SUBSCRIPTION" : "SIMPLEADS SUBSCRIPTION"}
+    <div className={s.membershipStack}>
+      <section className={s.subscription}>
+        <div className={s.heroGlow} aria-hidden="true" />
+        <SubscriptionWaves />
+        <div className={s.subscriptionTop}>
+          <span className={s.eyebrowLight}>
+            <span className={s.liveDot} /> YOUR CURRENT MEMBERSHIP
           </span>
-          <h2>{sub.name}</h2>
-          <div className={s.heroPrice}>
-            {money(sub.amount, sub.currency)}{" "}
-            <span>/ {cadence(sub).replace(/^per /, "")}</span>
-          </div>
-          <p className={s.heroDescription}>
-            {sub.isFree
-              ? "Starter access is active on your workspace."
-              : "Your plan details, renewal schedule, and credit allocation."}
-          </p>
+          <span className={s.heroBadge}>
+            {entitledCancellation ? "Ends this cycle" : statusLabel(sub.status)}
+          </span>
         </div>
-        <div
-          className={s.orbit}
-          aria-label={`${count(sub.creditsPerCycle)} credits per cycle`}
-        >
-          <div className={s.orbitInner}>
-            <Coins size={23} />
-            <strong>{count(sub.creditsPerCycle)}</strong>
-            <span>credits / cycle</span>
+        <div className={s.subscriptionBody}>
+          <div>
+            <span className={s.membershipType}>
+              {sub.isFree ? "STARTER SUBSCRIPTION" : "SIMPLEADS SUBSCRIPTION"}
+            </span>
+            <h2>{sub.name}</h2>
+            <div className={s.heroPrice}>
+              {money(sub.amount, sub.currency)}{" "}
+              <span>/ {cadence(sub).replace(/^per /, "")}</span>
+            </div>
+            <p className={s.heroDescription}>
+              {sub.isFree
+                ? "Starter access is active on your workspace."
+                : "Your plan details, renewal schedule, and credit allocation."}
+            </p>
           </div>
-          <span className={s.orbitDot} />
+          <div
+            className={s.orbit}
+            aria-label={`${count(sub.creditsPerCycle)} credits per cycle`}
+          >
+            <div className={s.orbitInner}>
+              <Coins size={23} />
+              <strong>{count(sub.creditsPerCycle)}</strong>
+              <span>credits / cycle</span>
+            </div>
+            <span className={s.orbitDot} />
+          </div>
         </div>
-      </div>
-      <div className={s.cycleTrack}>
-        <div className={s.cycleLabel}>
+        <div className={s.cycleTrack}>
+          <div className={s.cycleLabel}>
+            <span>
+              <CalendarDays size={14} />
+              {sub.periodStart
+                ? `Cycle started ${day(sub.periodStart)}`
+                : `Member since ${day(sub.createdAt)}`}
+            </span>
+            <strong>
+              {daysLeft !== null
+                ? `${daysLeft} days left in cycle`
+                : "No renewal scheduled"}
+            </strong>
+          </div>
+          <div className={s.progressTrack}>
+            <span style={{ width: `${progress ?? 0}%` }} />
+          </div>
+        </div>
+        <div className={s.subscriptionDetails}>
+          <div>
+            <span>Current cycle ends</span>
+            <strong>{day(sub.periodEnd)}</strong>
+          </div>
+          <div>
+            <span>Renewal preference</span>
+            <strong>
+              {sub.isFree
+                ? "No payment mandate"
+                : sub.billingType === "ONE_TIME"
+                  ? "One-time access"
+                  : entitledCancellation
+                    ? "Ends at period close"
+                    : "Auto-renewing"}
+            </strong>
+          </div>
+          <div>
+            <span>Credit cycles delivered</span>
+            <strong>
+              {count(sub.completedCycles)}
+              {sub.totalCycles > 1
+                ? ` of ${count(sub.totalCycles)}`
+                : " recorded"}
+            </strong>
+          </div>
+          <div>
+            <span>Mandate authorization</span>
+            <strong>{statusLabel(sub.authStatus)}</strong>
+          </div>
+          <div>
+            <span>Charged cycles recorded</span>
+            <strong>{count(sub.chargedCycles)}</strong>
+          </div>
+          <div>
+            <span>Plan reference</span>
+            <strong>{sub.planId}</strong>
+          </div>
+        </div>
+        <div className={s.subscriptionFoot}>
+          <span className={s.reference} title={sub.id}>
+            Membership / {sub.id}
+          </span>
           <span>
-            <CalendarDays size={14} />
-            {sub.periodStart
-              ? `Cycle started ${day(sub.periodStart)}`
-              : `Member since ${day(sub.createdAt)}`}
+            <ShieldCheck size={14} />
+            {sub.isFree ? "Free starter" : "Razorpay checkout"}
           </span>
-          <strong>
-            {daysLeft !== null
-              ? `${daysLeft} days left in cycle`
-              : "No renewal scheduled"}
-          </strong>
         </div>
-        <div className={s.progressTrack}>
-          <span style={{ width: `${progress ?? 0}%` }} />
-        </div>
-      </div>
-      <div className={s.subscriptionDetails}>
-        <div>
-          <span>Current cycle ends</span>
-          <strong>{day(sub.periodEnd)}</strong>
-        </div>
-        <div>
-          <span>Renewal preference</span>
-          <strong>
-            {sub.isFree
-              ? "No payment mandate"
-              : sub.billingType === "ONE_TIME"
-                ? "One-time access"
-                : entitledCancellation
-                  ? "Ends at period close"
-                  : "Auto-renewing"}
-          </strong>
-        </div>
-        <div>
-          <span>Credit cycles delivered</span>
-          <strong>
-            {count(sub.completedCycles)}
-            {sub.totalCycles > 1
-              ? ` of ${count(sub.totalCycles)}`
-              : " recorded"}
-          </strong>
-        </div>
-        <div>
-          <span>Mandate authorization</span>
-          <strong>{statusLabel(sub.authStatus)}</strong>
-        </div>
-        <div>
-          <span>Charged cycles recorded</span>
-          <strong>{count(sub.chargedCycles)}</strong>
-        </div>
-        <div>
-          <span>Plan reference</span>
-          <strong>{sub.planId}</strong>
-        </div>
-      </div>
-      <div className={s.subscriptionFoot}>
-        <span className={s.reference} title={sub.id}>
-          Membership / {sub.id}
-        </span>
-        <span>
-          <ShieldCheck size={14} />
-          {sub.isFree ? "Free starter" : "Cashfree checkout"}
-        </span>
-      </div>
-    </section>
+      </section>
+      {pending && (
+        <PendingUpgrade pending={pending} onViewPending={onViewPending} />
+      )}
+    </div>
   );
 }
 
-export function AccountCard({ account, current, loading }) {
+export function AccountCard({ account, current, pending, loading }) {
   return (
     <aside className={s.accountCard}>
       <div className={s.accountHeader}>
@@ -235,7 +277,13 @@ export function AccountCard({ account, current, loading }) {
         <CreditCard size={18} />
       </div>
       <h3>Account details.</h3>
-      <p>Contact and schedule for your current subscription.</p>
+      <p>
+        {current
+          ? "Contact and schedule for your current subscription."
+          : pending
+            ? "Contact details for your pending plan checkout."
+            : "Your signed-in billing account."}
+      </p>
       <dl>
         <div>
           <dt>Account holder</dt>
@@ -260,7 +308,9 @@ export function AccountCard({ account, current, loading }) {
           <dd>
             {current?.nextActionAt
               ? day(current.nextActionAt)
-              : "Not scheduled"}
+              : pending
+                ? "Awaiting payment"
+                : "Not scheduled"}
           </dd>
         </div>
         {current?.maxRolloverCap !== null &&
@@ -274,7 +324,7 @@ export function AccountCard({ account, current, loading }) {
       <div className={s.accountNote}>
         <ShieldCheck size={19} />
         <span>
-          Payments handled by Cashfree.
+          Payments handled by Razorpay.
           <br />
           Your card details stay with the gateway.
         </span>
@@ -457,7 +507,7 @@ export function PlanGallery({ section, loading, current, onChoose, busy }) {
                   )}
                   <li>
                     <ShieldCheck size={15} />
-                    <span>Secure checkout with Cashfree</span>
+                    <span>Secure checkout with Razorpay</span>
                   </li>
                 </ul>
                 <button
@@ -511,7 +561,10 @@ export function TransactionHistory({
           <h2>
             Transaction history<span>.</span>
           </h2>
-          <p>A clear record of your transactions, all in one place.</p>
+          <p>
+            Confirmed payments and unpaid checkout attempts, with their recorded
+            status.
+          </p>
         </div>
         <span className={s.historyCount}>
           {data ? count(data.total) : "—"} records
@@ -561,9 +614,11 @@ export function TransactionHistory({
                 : "No transactions yet."}
             </h3>
             <p>
-              {query || status !== "all"
-                ? "Try another reference or status filter."
-                : "Transactions appear here after they are recorded by the payment service."}
+              {status === "successful"
+                ? "No confirmed payments match this account. Unpaid checkouts are listed under Pending."
+                : query || status !== "all"
+                  ? "Try another reference or status filter."
+                  : "Payment records and pending checkouts appear here when recorded in the payment database."}
             </p>
           </div>
         ) : (
@@ -598,17 +653,27 @@ export function TransactionHistory({
                         </span>
                         <div>
                           <strong>
-                            {transaction.type === "SUBSCRIPTION_CYCLE"
-                              ? "Subscription payment"
-                              : transaction.type === "ONE_TIME_PASS"
-                                ? "One-time pass"
-                                : statusLabel(transaction.type)}
+                            {transaction.isCheckout
+                              ? "Unpaid checkout"
+                              : transaction.type === "SUBSCRIPTION_CYCLE"
+                                ? "Subscription payment"
+                                : transaction.type === "ONE_TIME_PASS"
+                                  ? "One-time pass"
+                                  : statusLabel(transaction.type)}
                           </strong>
                           <span
                             className={s.shortReference}
-                            title={transaction.paymentId || transaction.id}
+                            title={
+                              transaction.paymentId ||
+                              transaction.subscriptionId ||
+                              transaction.orderId ||
+                              transaction.id
+                            }
                           >
-                            {transaction.paymentId || transaction.id}
+                            {transaction.paymentId ||
+                              transaction.subscriptionId ||
+                              transaction.orderId ||
+                              transaction.id}
                           </span>
                         </div>
                       </div>
@@ -652,7 +717,7 @@ export function TransactionHistory({
                           event.stopPropagation();
                           onSelect(transaction);
                         }}
-                        aria-label={`View transaction ${transaction.paymentId || transaction.id}`}
+                        aria-label={`View transaction ${transaction.paymentId || transaction.subscriptionId || transaction.orderId || transaction.id}`}
                       >
                         <ArrowUpRight size={17} />
                       </button>

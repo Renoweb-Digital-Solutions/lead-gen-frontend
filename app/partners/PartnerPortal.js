@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
   Check,
   Copy,
   CreditCard,
+  Eye,
+  EyeOff,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -120,6 +122,8 @@ function Confirmation({ title, children, onConfirm, onClose, busy }) {
 
 export default function PartnerPortal({ mode }) {
   const router = useRouter();
+  const passwordId = useId();
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(mode === "dashboard");
   const [error, setError] = useState("");
@@ -142,6 +146,7 @@ export default function PartnerPortal({ mode }) {
   });
   const [availability, setAvailability] = useState("");
   const [payoutMethod, setPayoutMethod] = useState("UPI");
+  const [payoutEditing, setPayoutEditing] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
 
   useEffect(() => {
@@ -448,27 +453,50 @@ export default function PartnerPortal({ mode }) {
                     maxLength={254}
                   />
                 </label>
-                <label>
-                  Password
-                  <input
-                    name="password"
-                    type="password"
-                    autoComplete={
-                      mode === "register" ? "new-password" : "current-password"
-                    }
-                    required
-                    minLength={mode === "register" ? 6 : 1}
-                    maxLength={256}
-                  />
+                {/* # The toggle is a separate control so the password label stays unambiguous. */}
+                <div className={styles.passwordField}>
+                  <label htmlFor={passwordId}>Password</label>
+                  <div className={styles.passwordControl}>
+                    <input
+                      id={passwordId}
+                      name="password"
+                      type={passwordVisible ? "text" : "password"}
+                      autoComplete={
+                        mode === "register"
+                          ? "new-password"
+                          : "current-password"
+                      }
+                      required
+                      minLength={mode === "register" ? 6 : 1}
+                      maxLength={256}
+                    />
+                    <button
+                      type="button"
+                      aria-label={
+                        passwordVisible ? "Hide password" : "Show password"
+                      }
+                      aria-controls={passwordId}
+                      aria-pressed={passwordVisible}
+                      onClick={() => setPasswordVisible((value) => !value)}
+                    >
+                      {passwordVisible ? (
+                        <EyeOff size={19} aria-hidden="true" />
+                      ) : (
+                        <Eye size={19} aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
                   {mode === "register" && (
                     <small>
                       At least 6 characters. Use a strong, unique password.
                     </small>
                   )}
-                </label>
+                </div>
                 {mode === "register" && (
                   <label>
-                    Phone <span className={styles.optional}>(optional)</span>
+                    <span className={styles.fieldTitle}>
+                      Phone<span className={styles.optional}>(optional)</span>
+                    </span>
                     <input
                       name="phone"
                       type="tel"
@@ -816,7 +844,9 @@ export default function PartnerPortal({ mode }) {
                       )}
                     </label>
                     <label>
-                      Label <span className={styles.optional}>(optional)</span>
+                      <span className={styles.fieldTitle}>
+                        Label<span className={styles.optional}>(optional)</span>
+                      </span>
                       <input
                         maxLength={150}
                         value={coupon.name}
@@ -841,8 +871,10 @@ export default function PartnerPortal({ mode }) {
                       <small>Your local timezone.</small>
                     </label>
                     <label>
-                      Usage limit{" "}
-                      <span className={styles.optional}>(optional)</span>
+                      <span className={styles.fieldTitle}>
+                        Usage limit
+                        <span className={styles.optional}>(optional)</span>
+                      </span>
                       <input
                         type="number"
                         min={1}
@@ -1037,122 +1069,239 @@ export default function PartnerPortal({ mode }) {
           )}
           {tab === "payouts" && (
             <>
-              <section className={styles.panel}>
-                <h2>Payout destination</h2>
-                <p>
-                  {partner.payoutSettings?.configured
-                    ? `Saved destination: ${partner.payoutSettings.method === "UPI" ? "UPI" : `bank account ending ${partner.payoutSettings.accountLast4 || "••••"}`}. Enter complete new details to replace it.`
-                    : "Save your UPI or bank details before requesting a withdrawal."}
-                </p>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const form = new FormData(event.currentTarget);
-                    const input = { method: payoutMethod };
-                    for (const name of payoutMethod === "UPI"
-                      ? ["upiId"]
-                      : [
-                          "accountHolderName",
-                          "accountNumber",
-                          "ifscCode",
-                          "bankName",
-                        ]) {
-                      if (form.get(name)) input[name] = form.get(name);
-                    }
-                    const element = event.currentTarget;
-                    action(async () => {
-                      await partnerRequest("payout-settings", {
-                        method: "PUT",
-                        body: JSON.stringify(input),
-                      });
-                      element.reset();
-                      setNotice("Payout destination saved.");
-                      setReload((value) => value + 1);
-                    });
-                  }}
-                >
-                  <fieldset disabled={busy} className={styles.formGrid}>
-                    <label>
-                      Payment method
-                      <select
-                        value={payoutMethod}
-                        onChange={(event) =>
-                          setPayoutMethod(event.target.value)
-                        }
-                      >
-                        <option value="UPI">UPI</option>
-                        <option value="BANK_TRANSFER">Bank transfer</option>
-                      </select>
-                    </label>
-                    {payoutMethod === "UPI" ? (
-                      <label>
-                        UPI ID
-                        <input
-                          name="upiId"
-                          required
-                          maxLength={100}
-                          placeholder="name@bank"
-                          autoComplete="off"
-                        />
-                      </label>
-                    ) : (
-                      <>
-                        <label>
-                          Account holder
-                          <input
-                            name="accountHolderName"
-                            required
-                            minLength={2}
-                            maxLength={100}
-                            autoComplete="off"
-                          />
-                        </label>
-                        <label>
-                          Account number
-                          <input
-                            name="accountNumber"
-                            required
-                            inputMode="numeric"
-                            pattern="[0-9]{6,34}"
-                            minLength={6}
-                            maxLength={34}
-                            autoComplete="off"
-                          />
-                        </label>
-                        <label>
-                          IFSC
-                          <input
-                            name="ifscCode"
-                            required
-                            minLength={6}
-                            maxLength={15}
-                            autoComplete="off"
-                          />
-                        </label>
-                        <label>
-                          Bank name{" "}
-                          <span className={styles.optional}>(optional)</span>
-                          <input
-                            name="bankName"
-                            maxLength={100}
-                            autoComplete="off"
-                          />
-                        </label>
-                      </>
-                    )}
-                    <div className={styles.formActions}>
+              <section
+                className={styles.panel}
+                aria-labelledby="saved-payout-title"
+              >
+                <div className={styles.sectionHeading}>
+                  <h2 id="saved-payout-title">Saved payout settings</h2>
+                  {partner.payoutSettings?.configured && (
+                    <span className={styles.savedStatus}>
+                      <Check size={15} />
+                      Saved
+                    </span>
+                  )}
+                </div>
+                {partner.payoutSettings?.configured ? (
+                  <>
+                    <p>
+                      Your current withdrawal destination. This confirms the
+                      saved details, not bank or UPI verification.
+                    </p>
+                    <dl className={styles.savedSettings}>
+                      <div>
+                        <dt>Payment method</dt>
+                        <dd>
+                          {partner.payoutSettings.method === "UPI"
+                            ? "UPI"
+                            : "Bank transfer"}
+                        </dd>
+                      </div>
+                      {partner.payoutSettings.method === "UPI" ? (
+                        <div>
+                          <dt>UPI ID</dt>
+                          <dd className={styles.mono}>
+                            {partner.payoutSettings.upiId || "Not provided"}
+                          </dd>
+                        </div>
+                      ) : (
+                        <>
+                          <div>
+                            <dt>Account holder</dt>
+                            <dd>
+                              {partner.payoutSettings.accountHolderName ||
+                                "Not provided"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Account number</dt>
+                            <dd className={styles.mono}>
+                              ????{" "}
+                              {partner.payoutSettings.accountLast4 || "????"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>IFSC</dt>
+                            <dd className={styles.mono}>
+                              {partner.payoutSettings.ifscCode ||
+                                "Not provided"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Bank</dt>
+                            <dd>
+                              {partner.payoutSettings.bankName ||
+                                "Not provided"}
+                            </dd>
+                          </div>
+                        </>
+                      )}
+                    </dl>
+                    {!payoutEditing && (
                       <button
-                        type="submit"
-                        className={styles.primary}
                         disabled={busy}
+                        onClick={() => {
+                          setPayoutMethod(partner.payoutSettings.method);
+                          setPayoutEditing(true);
+                        }}
                       >
-                        <CreditCard size={16} />
-                        Save payout details
+                        Change payout details
+                        <ArrowRight size={16} />
                       </button>
-                    </div>
-                  </fieldset>
-                </form>
+                    )}
+                  </>
+                ) : (
+                  <p>
+                    No payout destination saved yet. Add your UPI or bank
+                    details below before requesting a withdrawal.
+                  </p>
+                )}
               </section>
+              {(!partner.payoutSettings?.configured || payoutEditing) && (
+                <section className={styles.panel}>
+                  <div className={styles.sectionHeading}>
+                    <h2>
+                      {partner.payoutSettings?.configured
+                        ? "Change payout details"
+                        : "Add payout details"}
+                    </h2>
+                    {partner.payoutSettings?.configured && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setPayoutEditing(false)}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                  <p>
+                    Enter the complete destination details. Saving replaces your
+                    previous payout destination.
+                  </p>
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const form = new FormData(event.currentTarget);
+                      const input = { method: payoutMethod };
+                      for (const name of payoutMethod === "UPI"
+                        ? ["upiId"]
+                        : [
+                            "accountHolderName",
+                            "accountNumber",
+                            "ifscCode",
+                            "bankName",
+                          ]) {
+                        if (form.get(name)) input[name] = form.get(name);
+                      }
+                      const element = event.currentTarget;
+                      action(async () => {
+                        const saved = await partnerRequest("payout-settings", {
+                          method: "PUT",
+                          body: JSON.stringify(input),
+                        });
+                        // # Render the persisted settings immediately; /me reload keeps them in sync.
+                        setSession((previous) => ({
+                          ...previous,
+                          partner: {
+                            ...previous.partner,
+                            payoutSettings: saved.payoutSettings,
+                          },
+                        }));
+                        setPayoutEditing(false);
+                        element.reset();
+                        setNotice("Payout destination saved.");
+                        setReload((value) => value + 1);
+                      });
+                    }}
+                  >
+                    <fieldset disabled={busy} className={styles.formGrid}>
+                      <label>
+                        Payment method
+                        <select
+                          value={payoutMethod}
+                          onChange={(event) =>
+                            setPayoutMethod(event.target.value)
+                          }
+                        >
+                          <option value="UPI">UPI</option>
+                          <option value="BANK_TRANSFER">Bank transfer</option>
+                        </select>
+                      </label>
+                      {payoutMethod === "UPI" ? (
+                        <label>
+                          UPI ID
+                          <input
+                            name="upiId"
+                            required
+                            maxLength={100}
+                            placeholder="name@bank"
+                            autoComplete="off"
+                          />
+                        </label>
+                      ) : (
+                        <>
+                          <label>
+                            Account holder
+                            <input
+                              name="accountHolderName"
+                              required
+                              minLength={2}
+                              maxLength={100}
+                              autoComplete="off"
+                            />
+                          </label>
+                          <label>
+                            Account number
+                            <input
+                              name="accountNumber"
+                              required
+                              inputMode="numeric"
+                              pattern="[0-9]{6,34}"
+                              minLength={6}
+                              maxLength={34}
+                              autoComplete="off"
+                            />
+                          </label>
+                          <label>
+                            IFSC
+                            <input
+                              name="ifscCode"
+                              required
+                              minLength={6}
+                              maxLength={15}
+                              autoComplete="off"
+                            />
+                          </label>
+                          <label>
+                            <span className={styles.fieldTitle}>
+                              Bank name
+                              <span className={styles.optional}>
+                                (optional)
+                              </span>
+                            </span>
+                            <input
+                              name="bankName"
+                              maxLength={100}
+                              autoComplete="off"
+                            />
+                          </label>
+                        </>
+                      )}
+                      <div className={styles.formActions}>
+                        <button
+                          type="submit"
+                          className={styles.primary}
+                          disabled={busy}
+                        >
+                          <CreditCard size={16} />
+                          Save payout details
+                        </button>
+                      </div>
+                    </fieldset>
+                  </form>
+                </section>
+              )}
               <section className={styles.panel}>
                 <h2>Withdrawal history</h2>
                 <p>

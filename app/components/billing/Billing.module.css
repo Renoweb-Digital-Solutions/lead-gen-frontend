@@ -2154,3 +2154,111 @@
     transform: none;
   }
 }
+/* # Pending upgrades are visible without being presented as activated memberships. */
+.membershipStack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.pendingMembership {
+  min-width: 0;
+  padding: 32px;
+  background: var(--rw-surface);
+  color: var(--rw-text);
+  border: 1px solid var(--rw-border);
+  border-radius: 22px;
+}
+.pendingHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.pendingHeading > span:first-child {
+  color: #308fef;
+}
+.pendingBadge {
+  display: inline-flex;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: #d9770615;
+  color: #b96a0d;
+  letter-spacing: 0;
+  font-size: 12px;
+}
+.pendingMembership h2 {
+  margin: 24px 0 12px;
+  font-size: clamp(24px, 2.4vw, 33px);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+.pendingPrice {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+.pendingPrice > span {
+  color: var(--rw-text-secondary);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.pendingMembership > p {
+  margin: 20px 0;
+  max-width: 590px;
+  color: var(--rw-text-secondary);
+  font-size: 14px;
+  line-height: 1.8;
+}
+.pendingMembership dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rw-border);
+}
+.pendingMembership dt {
+  color: var(--rw-text-secondary);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.pendingMembership dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pendingReference {
+  margin-top: 22px;
+  color: var(--rw-text-secondary);
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.pendingMembership > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 25px;
+  color: #308fef;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pendingMembership > a:focus-visible {
+  outline: 2px solid #308fef;
+  outline-offset: 5px;
+}
+@media (max-width: 600px) {
+  .pendingMembership {
+    padding: 23px;
+  }
+  .pendingMembership dl {
+    grid-template-columns: 1fr;
+  }
+}

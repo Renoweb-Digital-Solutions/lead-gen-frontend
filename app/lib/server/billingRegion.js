@@ -2,7 +2,7 @@ import "server-only";
 import { isIP } from "node:net";
 import { BillingError } from "./payments";
 
-function visitorIp(request) {
+export function visitorIp(request) {
   // # Only Vercel's protected visitor-IP header is trusted in production. Merely
   // # sending a Vercel-looking header to a different host cannot enable this path.
   // # Never guess from X-Forwarded-For chains or a browser-submitted country/IP.

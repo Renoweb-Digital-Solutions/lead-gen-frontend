@@ -158,7 +158,60 @@ async function subscription(db, account) {
     )
     .toArray();
   const sub = candidates[0];
-  if (!sub) return { current: null };
+  const pendingRecord = await db.collection("subscriptions").findOne(
+    {
+      userId: account.id,
+      application: "SIMPLEADS",
+      status: "INITIALIZED",
+      ...(sub
+        ? {
+            planId: { $ne: sub.planId },
+            createdAt: { $gte: sub.currentPeriodStart || sub.createdAt },
+          }
+        : {}),
+      $or: [
+        { totalCyclesCharged: 0 },
+        { totalCyclesCharged: { $exists: false } },
+      ],
+    },
+    {
+      projection: {
+        _id: 0,
+        subscriptionId: 1,
+        planId: 1,
+        planAmount: 1,
+        planCurrency: 1,
+        status: 1,
+        authStatus: 1,
+        createdAt: 1,
+      },
+      sort: { createdAt: -1, subscriptionId: -1 },
+      maxTimeMS: MAX_TIME_MS,
+    },
+  );
+  let pending = null;
+  if (pendingRecord) {
+    const pendingPlan = await db.collection("plans").findOne(
+      { planId: pendingRecord.planId, application: "SIMPLEADS" },
+      {
+        projection: { name: 1, billingType: 1, intervalType: 1 },
+        maxTimeMS: MAX_TIME_MS,
+      },
+    );
+    pending = {
+      id: pendingRecord.subscriptionId,
+      planId: pendingRecord.planId,
+      name: pendingPlan?.name || pendingRecord.planId,
+      amount: number(pendingRecord.planAmount),
+      currency: pendingRecord.planCurrency || null,
+      status: pendingRecord.status,
+      authStatus: pendingRecord.authStatus,
+      createdAt: date(pendingRecord.createdAt),
+      billingType: pendingPlan?.billingType || "SUBSCRIPTION",
+      intervalType: pendingPlan?.intervalType || null,
+    };
+  }
+  if (!sub) return { current: null, pending };
   const plan = await db.collection("plans").findOne(
     { planId: sub.planId, application: "SIMPLEADS" },
     {
@@ -174,6 +227,7 @@ async function subscription(db, account) {
     },
   );
   return {
+    pending,
     current: {
       id: sub.subscriptionId,
       planId: sub.planId,
@@ -253,6 +307,65 @@ function transactionScope(account) {
   ];
 }
 
+function pendingCheckoutStages(account, kind) {
+  const subscription = kind === "subscriptions";
+  const reference = subscription ? "subscriptionId" : "orderId";
+  return [
+    {
+      $match: {
+        userId: account.id,
+        application: "SIMPLEADS",
+        status: subscription ? "INITIALIZED" : "PENDING",
+        ...(subscription
+          ? {
+              $or: [
+                { totalCyclesCharged: 0 },
+                { totalCyclesCharged: { $exists: false } },
+              ],
+            }
+          : {}),
+      },
+    },
+    // # Once any real ledger entry exists for the reference, show those records
+    // # instead. This prevents the same purchase appearing twice as unpaid/paid.
+    {
+      $lookup: {
+        from: "payment_transactions",
+        localField: reference,
+        foreignField: reference,
+        pipeline: [
+          { $match: { userId: account.id } },
+          { $limit: 1 },
+          { $project: { _id: 1 } },
+        ],
+        as: "recordedPayments",
+      },
+    },
+    { $match: { "recordedPayments.0": { $exists: false } } },
+    {
+      $project: {
+        _id: {
+          $concat: [
+            subscription ? "subscription-checkout:" : "order-checkout:",
+            "$" + reference,
+          ],
+        },
+        [reference]: 1,
+        resolvedPlanId: "$planId",
+        createdAt: 1,
+        amount: subscription ? "$planAmount" : "$orderAmount",
+        currency: subscription ? "$planCurrency" : "$orderCurrency",
+        status: { $literal: "PENDING" },
+        type: {
+          $literal: subscription ? "SUBSCRIPTION_CHECKOUT" : "ORDER_CHECKOUT",
+        },
+        paymentMethod: { $literal: "Not paid" },
+        isCheckout: { $literal: true },
+      },
+    },
+  ];
+}
+
 function paymentMethod(value) {
   // # Never return the raw gateway payment-method object (UPI IDs, tokens, etc.).
   if (typeof value === "string") return value.replace(/_/g, " ").slice(0, 40);
@@ -294,6 +407,18 @@ async function transactions(db, account, options = {}) {
       [
         ...transactionScope(account),
         {
+          $unionWith: {
+            coll: "subscriptions",
+            pipeline: pendingCheckoutStages(account, "subscriptions"),
+          },
+        },
+        {
+          $unionWith: {
+            coll: "orders",
+            pipeline: pendingCheckoutStages(account, "orders"),
+          },
+        },
+        {
           $facet: {
             // # Independent facets share the same account/application scope. Never
             // # combine currencies or replace a zero authorization with a plan price.
@@ -327,6 +452,7 @@ async function transactions(db, account, options = {}) {
                   status: 1,
                   type: 1,
                   paymentMethod: 1,
+                  isCheckout: 1,
                   createdAt: 1,
                 },
               },
@@ -362,6 +488,7 @@ async function transactions(db, account, options = {}) {
       currency: item.currency || null,
       status: item.status || "UNKNOWN",
       type: item.type || "PAYMENT",
+      isCheckout: item.isCheckout === true,
       method: paymentMethod(item.paymentMethod),
       createdAt: date(item.createdAt),
     })),

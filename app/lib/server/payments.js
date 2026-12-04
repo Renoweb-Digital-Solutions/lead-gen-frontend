@@ -4,8 +4,7 @@ import "server-only";
 export function configuration() {
   const payment = process.env.PAYMENT_SERVICE_URL?.replace(/\/$/, "");
   const origin = process.env.APP_ORIGIN;
-  const mode = process.env.CASHFREE_MODE;
-  if (!payment || !origin || !["sandbox", "production"].includes(mode)) {
+  if (!payment || !origin) {
     throw new Error("Billing integration is not configured.");
   }
   for (const url of [payment, origin]) {
@@ -19,7 +18,7 @@ export function configuration() {
   }
   if (new URL(origin).origin !== origin)
     throw new Error("APP_ORIGIN must be an origin without a trailing slash.");
-  return { payment, origin, mode };
+  return { payment, origin };
 }
 
 export class BillingError extends Error {
