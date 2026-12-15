@@ -1006,3 +1006,19 @@
     transition: none !important;
   }
 }
+
+/* # Account-private PDF export feedback shares the receipt's light/dark tokens.
+   Keep errors readable and allow the action to wrap on small screens. */
+.exportActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+.exportError {
+  flex-basis: 100%;
+  color: var(--ink);
+  font-size: 14px;
+  border-left: 3px solid #d96b6b;
+  padding: 8px 12px;
+}

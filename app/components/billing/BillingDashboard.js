@@ -1,17 +1,19 @@
 "use client";
+/** # Billing read workspace and checkout entry point.
+ * Plans navigate to the dedicated checkout; only that page creates purchases.
+ * History dialogs retain authenticated receipt selectors and never infer funds.
+ */
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Script from "next/script";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  ArrowRight,
   ArrowUpRight,
   Check,
   Copy,
   CreditCard,
-  LoaderCircle,
+  FileText,
   LockKeyhole,
   RefreshCw,
   Moon,
@@ -32,7 +34,7 @@ import {
   SummaryStrip,
   TransactionHistory,
 } from "./BillingPanels";
-import { cadence, day, money, statusLabel, statusTone } from "./format";
+import { day, money, statusLabel, statusTone } from "./format";
 import s from "./Billing.module.css";
 import AccountMenu from "../AccountMenu";
 import { useSessionState } from "../../hooks/useSessionState";
@@ -108,41 +110,15 @@ export default function BillingDashboard() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
-  const [selectedPlan, setSelectedPlan] = useState(null);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
-  const [phone, setPhone] = useState("");
-  const [checkoutBusy, setCheckoutBusy] = useState(false);
-  const [checkoutError, setCheckoutError] = useState("");
-  const [sdkReady, setSdkReady] = useState(false);
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
-  const checkoutInFlight = useRef(false);
   const historyRequest = useRef(0);
-  const checkoutDialog = useRef(null);
-  const gatewayCheckout = useRef(null);
-  const finishCheckout = useRef(null);
-  const pendingCheckout = useRef(null);
-  const activeCheckoutToken = useRef(token);
-
-  useEffect(() => {
-    activeCheckoutToken.current = token;
-    pendingCheckout.current = null;
-    return () => {
-      // # Closing/switching accounts must not leave another user's gateway modal open.
-      activeCheckoutToken.current = null;
-      finishCheckout.current?.("dismissed");
-      finishCheckout.current = null;
-      gatewayCheckout.current?.close();
-      gatewayCheckout.current = null;
-    };
-  }, [token]);
 
   useEffect(() => {
     // # Discard account-specific dialog/filter state when the signed session
     // # changes. A newly signed-in account must never inherit another receipt.
-    setSelectedPlan(null);
     setSelectedTransaction(null);
-    setPhone("");
     setQuery("");
     setSearch("");
     setStatus("all");
@@ -170,15 +146,6 @@ export default function BillingDashboard() {
           return;
         }
         setDashboard({ ...result, token });
-        setPhone(
-          (value) =>
-            value ||
-            (/^[6-9][0-9]{9}$/.test(
-              result.subscription.data?.current?.phone || "",
-            )
-              ? result.subscription.data.current.phone
-              : ""),
-        );
       })
       .catch(() => {
         if (!cancelled)
@@ -260,189 +227,9 @@ export default function BillingDashboard() {
   const current = currentDashboard?.subscription?.data?.current;
   const unavailable = error ? { data: null, error } : null;
 
+  /** # Billing only chooses a plan; the dedicated page owns basket and payment state. */
   function choosePlan(plan) {
-    setCheckoutError("");
-    setSelectedPlan(plan);
-  }
-
-  async function paymentState(receipt, accountToken) {
-    const response = await fetch(
-      `/api/billing?${new URLSearchParams({ action: "status", kind: receipt.kind, id: receipt.id })}`,
-      {
-        headers: { Authorization: `Bearer ${accountToken}` },
-        cache: "no-store",
-        signal: AbortSignal.timeout(25000),
-      },
-    );
-    const data = await response.json();
-    if (!response.ok)
-      throw new Error(data.detail || "Payment status could not be confirmed.");
-    return data;
-  }
-
-  async function checkout(event) {
-    event.preventDefault();
-    if (checkoutInFlight.current || !selectedPlan) return;
-    if (!/^[6-9][0-9]{9}$/.test(phone)) {
-      setCheckoutError("Enter a valid 10-digit Indian mobile number.");
-      return;
-    }
-    if (!sdkReady || !window.Razorpay) {
-      setCheckoutError(
-        "Razorpay checkout is still loading. Please try again shortly.",
-      );
-      return;
-    }
-    checkoutInFlight.current = true;
-    setCheckoutBusy(true);
-    setCheckoutError("");
-    const accountToken = token;
-    const chosenPlan = selectedPlan;
-    const fingerprint = `${accountToken}:${chosenPlan.id}:${phone}`;
-    let receipt;
-    try {
-      // # Reuse a server-created reference when the same checkout was dismissed.
-      // # Retrying the gateway modal must not create another pending subscription.
-      receipt =
-        pendingCheckout.current?.fingerprint === fingerprint
-          ? pendingCheckout.current.receipt
-          : null;
-      if (receipt) {
-        const currentState = await paymentState(receipt, accountToken);
-        if (activeCheckoutToken.current !== accountToken) return;
-        if (currentState.paymentConfirmed) {
-          pendingCheckout.current = null;
-          setSelectedPlan(null);
-          router.push(paymentResultUrl(receipt));
-          return;
-        }
-        if (
-          ["FAILED", "EXPIRED", "CANCELLED", "COMPLETED"].includes(
-            currentState.status,
-          )
-        ) {
-          pendingCheckout.current = null;
-          throw new Error(
-            "This checkout has ended. Refresh your plans before starting another checkout.",
-          );
-        }
-        if (pendingCheckout.current?.reported) {
-          setSelectedPlan(null);
-          router.push(paymentResultUrl(receipt));
-          return;
-        }
-      } else {
-        const response = await fetch("/api/billing", {
-          method: "POST",
-          cache: "no-store",
-          signal: AbortSignal.timeout(60000),
-          headers: {
-            Authorization: `Bearer ${accountToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ planId: chosenPlan.id, phone }),
-        });
-        receipt = await response.json();
-        if (!response.ok)
-          throw new Error(receipt.detail || "Checkout could not be created.");
-      }
-      if (activeCheckoutToken.current !== accountToken) return;
-      if (
-        receipt.gateway !== "RAZORPAY" ||
-        !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(receipt.key || "") ||
-        !["orders", "subscriptions"].includes(receipt.kind) ||
-        !/^(order|sub)_[A-Za-z0-9]+$/.test(receipt.providerId || "")
-      )
-        throw new Error(
-          "The server returned an invalid Razorpay checkout reference. Refresh billing before retrying.",
-        );
-      pendingCheckout.current = { fingerprint, receipt };
-      const url = new URL(window.location.href);
-      url.searchParams.delete("order_id");
-      url.searchParams.delete("sub_id");
-      window.history.replaceState(window.history.state, "", url.toString());
-      // # Native <dialog> uses the browser top layer. Close it before opening
-      // # Razorpay's iframe so the payment modal remains visible and interactive.
-      checkoutDialog.current?.close();
-      setSelectedPlan(null);
-      let reportedPaymentId;
-      const outcome = await new Promise((resolve, reject) => {
-        let finished = false;
-        let paymentFailed = false;
-        const finish = (value) => {
-          if (!finished) {
-            finished = true;
-            resolve(value);
-          }
-        };
-        finishCheckout.current = finish;
-        const instance = new window.Razorpay({
-          key: receipt.key,
-          name: "Simpleads",
-          description: receipt.description,
-          ...(receipt.kind === "subscriptions"
-            ? { subscription_id: receipt.providerId }
-            : {
-                order_id: receipt.providerId,
-                amount: receipt.amount,
-                currency: receipt.currency,
-              }),
-          prefill: receipt.prefill,
-          theme: { color: "#1e61ed" },
-          // # This callback is only a prompt to read server state, never proof of payment.
-          handler: (response) => {
-            reportedPaymentId = response?.razorpay_payment_id;
-            finish("reported");
-          },
-          modal: {
-            ondismiss: () => finish(paymentFailed ? "failed" : "dismissed"),
-          },
-        });
-        instance.on("payment.failed", () => {
-          paymentFailed = true;
-        });
-        gatewayCheckout.current = instance;
-        try {
-          instance.open();
-        } catch (error) {
-          reject(error);
-        }
-      });
-      gatewayCheckout.current = null;
-      finishCheckout.current = null;
-      if (activeCheckoutToken.current !== accountToken) return;
-      if (outcome !== "reported") {
-        setMessage(
-          outcome === "failed"
-            ? "The payment attempt did not complete. Refresh billing before retrying."
-            : "Checkout closed. No payment has been confirmed here; refresh billing if you completed a payment.",
-        );
-        setRefreshKey((value) => value + 1);
-        return;
-      }
-      // # Keep the receipt after a gateway callback until server confirmation.
-      // # A delayed webhook/status timeout must not turn a retry into a second charge.
-      pendingCheckout.current = { fingerprint, receipt, reported: true };
-      // # The result page owns bounded read-only polling, including webhook
-      // # delays. Navigation itself must never be interpreted as a paid receipt.
-      router.push(paymentResultUrl(receipt, reportedPaymentId));
-    } catch (error) {
-      if (activeCheckoutToken.current === accountToken) {
-        if (gatewayCheckout.current) {
-          gatewayCheckout.current.close();
-          gatewayCheckout.current = null;
-        }
-        setSelectedPlan(chosenPlan);
-        setCheckoutError(
-          error.message ||
-            "Checkout could not be opened. Refresh billing before retrying.",
-        );
-      }
-    } finally {
-      finishCheckout.current = null;
-      checkoutInFlight.current = false;
-      if (activeCheckoutToken.current === accountToken) setCheckoutBusy(false);
-    }
+    router.push(`/checkout?${new URLSearchParams({ planId: plan.id })}`);
   }
 
   async function copyReference() {
@@ -471,15 +258,6 @@ export default function BillingDashboard() {
 
   return (
     <div className={s.shell} data-theme={isDark ? "dark" : "light"}>
-      <Script
-        src="https://checkout.razorpay.com/v1/checkout.js"
-        onReady={() => setSdkReady(true)}
-        onError={() =>
-          setMessage(
-            "Razorpay checkout could not load. You can still view your billing details.",
-          )
-        }
-      />
       <header className={s.topbar}>
         <Link href="/dashboard" className={s.brand}>
           simpleads<span>®</span>
@@ -502,6 +280,9 @@ export default function BillingDashboard() {
             {isDark ? <Sun size={17} /> : <Moon size={17} />}
             <span>{isDark ? "Light" : "Dark"}</span>
           </button>
+          <Link href="/dashboard/downloads">
+            <FileText size={15} /> Purchased files
+          </Link>
           <AccountMenu />
         </nav>
       </header>
@@ -583,7 +364,6 @@ export default function BillingDashboard() {
           section={currentDashboard?.catalog || unavailable}
           current={current}
           onChoose={choosePlan}
-          busy={checkoutBusy}
         />
         <TransactionHistory
           loading={loading || historyLoading}
@@ -618,88 +398,6 @@ export default function BillingDashboard() {
           </span>
         </footer>
       </main>
-      <Dialog
-        dialogRef={checkoutDialog}
-        open={!!selectedPlan}
-        onDismiss={() => setSelectedPlan(null)}
-        locked={checkoutBusy}
-        label="Continue to secure checkout"
-      >
-        {selectedPlan && (
-          <>
-            <span className={s.dialogIcon}>
-              <CreditCard size={23} />
-            </span>
-            <span className={s.sectionKicker}>PLAN CHECKOUT</span>
-            <h2>Confirm your plan.</h2>
-            <p className={s.dialogIntro}>
-              You’re choosing {selectedPlan.name}.
-            </p>
-            <div className={s.checkoutRecap}>
-              <span>
-                {selectedPlan.billingType === "ONE_TIME"
-                  ? "One-time pass"
-                  : "Recurring membership"}
-              </span>
-              <strong>
-                {money(selectedPlan.amount, selectedPlan.currency)}
-                <small>{cadence(selectedPlan)}</small>
-              </strong>
-            </div>
-            {current &&
-              !current.isFree &&
-              current.planId !== selectedPlan.id && (
-                <Notice>
-                  Changing plans replaces your current plan and unused credits
-                  after payment confirmation.
-                </Notice>
-              )}
-            <form onSubmit={checkout}>
-              <label className={s.phoneLabel} htmlFor="billing-phone">
-                Mobile number<span>Required by the payment gateway</span>
-              </label>
-              <div className={s.phoneField}>
-                <span>+91</span>
-                <input
-                  id="billing-phone"
-                  type="tel"
-                  inputMode="numeric"
-                  autoComplete="tel-national"
-                  maxLength={10}
-                  value={phone}
-                  onChange={(event) =>
-                    setPhone(event.target.value.replace(/\D/g, ""))
-                  }
-                  placeholder="10-digit mobile number"
-                  required
-                  disabled={checkoutBusy}
-                />
-              </div>
-              {checkoutError && <Notice error>{checkoutError}</Notice>}
-              <button
-                type="submit"
-                className={s.checkoutButton}
-                disabled={checkoutBusy || !sdkReady}
-              >
-                {checkoutBusy ? (
-                  <>
-                    <LoaderCircle size={17} className={s.spin} />
-                    Opening secure checkout…
-                  </>
-                ) : (
-                  <>
-                    Continue to payment <ArrowRight size={17} />
-                  </>
-                )}
-              </button>
-            </form>
-            <p className={s.secureNote}>
-              <LockKeyhole size={13} />
-              Your payment details are entered securely on Razorpay.
-            </p>
-          </>
-        )}
-      </Dialog>
       <Dialog
         open={!!selectedTransaction}
         onDismiss={() => setSelectedTransaction(null)}

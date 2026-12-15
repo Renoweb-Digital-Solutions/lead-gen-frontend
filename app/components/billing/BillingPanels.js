@@ -1,5 +1,6 @@
 "use client";
 
+import InvoiceDownload from "./InvoiceDownload";
 import {
   ArrowDownLeft,
   ArrowRight,
@@ -231,7 +232,8 @@ export function SubscriptionCard({ section, loading, onViewPending }) {
             </strong>
           </div>
           <div>
-            <span>Credit cycles delivered</span>
+            {/* # Counters are recorded subscription state, not per-payment wallet delivery proof. */}
+            <span>Credit cycles recorded</span>
             <strong>
               {count(sub.completedCycles)}
               {sub.totalCycles > 1
@@ -291,10 +293,11 @@ export function AccountCard({ account, current, pending, loading }) {
         </div>
         <div>
           <dt>Billing email</dt>
-          <dd className={s.email}>{account?.email || "—"}</dd>
+          <dd className={s.email}>{current?.email || account?.email || "—"}</dd>
         </div>
         <div>
-          <dt>Member since</dt>
+          {/* # createdAt belongs to this subscription, not the OAuth account. */}
+          <dt>Subscription created</dt>
           <dd>{current?.createdAt ? day(current.createdAt) : "—"}</dd>
         </div>
         {current?.phone && (
@@ -304,7 +307,9 @@ export function AccountCard({ account, current, pending, loading }) {
           </div>
         )}
         <div>
-          <dt>Next credit action</dt>
+          {/* # nextActionAt includes service scheduling/grace periods and must
+              never be presented as a promised debit or wallet-credit date. */}
+          <dt>Next subscription check</dt>
           <dd>
             {current?.nextActionAt
               ? day(current.nextActionAt)
@@ -711,16 +716,31 @@ export function TransactionHistory({
                       )}
                     </td>
                     <td>
-                      <button
-                        className={s.rowButton}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onSelect(transaction);
-                        }}
-                        aria-label={`View transaction ${transaction.paymentId || transaction.subscriptionId || transaction.orderId || transaction.id}`}
-                      >
-                        <ArrowUpRight size={17} />
-                      </button>
+                      <div className={s.rowActions}>
+                        {/* # Stop propagation inside the invoice control so its
+                          click never also opens the transaction dialog. */}
+                        {!transaction.isCheckout &&
+                          transaction.amount > 0 &&
+                          transaction.paymentId &&
+                          ["SUCCESS", "PAID", "COMPLETED"].includes(
+                            transaction.status,
+                          ) && (
+                            <InvoiceDownload
+                              paymentReference={transaction.paymentId}
+                              compact
+                            />
+                          )}
+                        <button
+                          className={s.rowButton}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onSelect(transaction);
+                          }}
+                          aria-label={`View transaction ${transaction.paymentId || transaction.subscriptionId || transaction.orderId || transaction.id}`}
+                        >
+                          <ArrowUpRight size={17} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

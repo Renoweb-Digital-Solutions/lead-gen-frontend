@@ -9,7 +9,7 @@ export default function BetaBanner() {
 
   // # Keep the beta notice on normal pages/dashboard, away from private
   // # workspaces and payment receipts. Match complete route boundaries.
-  const isWorkspace = ["/admin", "/partners", "/payment"].some(
+  const isWorkspace = ["/admin", "/partners", "/payment", "/checkout"].some(
     (root) => pathname === root || pathname?.startsWith(`${root}/`),
   );
   if (isWorkspace) return null;

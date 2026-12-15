@@ -1,0 +1,125 @@
+/* # Receipt-only invoice layout. Inherit each app's light/dark billing tokens.
+   Stacked sections keep long resource names and business addresses readable on
+   narrow screens. No fixed heights, motion, or dependence on a particular theme. */
+.section {
+  margin: 28px 0;
+  color: var(--bill-ink, var(--ink));
+  font-size: 15px;
+  line-height: 1.65;
+}
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.heading h3 {
+  font-size: 19px;
+  margin: 0;
+}
+.heading span,
+.notice {
+  color: var(--bill-muted, var(--muted));
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.rows {
+  margin: 0;
+}
+.rows > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 20px;
+  padding: 9px 0;
+}
+.rows dt {
+  color: var(--bill-muted, var(--muted));
+}
+.rows dd {
+  margin: 0;
+  font-weight: 650;
+  text-align: right;
+  flex-shrink: 0;
+}
+.saving dt,
+.saving dd {
+  color: var(--bill-accent, var(--blue));
+}
+.rows .total {
+  border-top: 1px solid var(--bill-line, var(--line));
+  margin-top: 10px;
+  padding-top: 18px;
+  font-size: 18px;
+}
+.block {
+  border-top: 1px solid var(--bill-line, var(--line));
+  padding-top: 22px;
+  margin-top: 22px;
+}
+.block h4 {
+  font-size: 16px;
+  margin: 0 0 14px;
+}
+.block ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.block li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+}
+.block li span {
+  overflow-wrap: anywhere;
+}
+.block small {
+  font-size: 12px;
+  color: var(--bill-muted, var(--muted));
+}
+.block p {
+  font-size: 14px;
+  color: var(--bill-muted, var(--muted));
+  margin: 12px 0;
+}
+.block a {
+  color: var(--bill-accent, var(--blue));
+  font-size: 15px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.business {
+  margin: 0;
+  display: grid;
+  gap: 14px;
+}
+.business dt {
+  font-size: 14px;
+  color: var(--bill-muted, var(--muted));
+}
+.business dd {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.notice {
+  margin: 20px 0;
+}
+@media (max-width: 480px) {
+  .rows > div {
+    gap: 12px;
+  }
+  .heading {
+    display: block;
+  }
+  .heading span {
+    display: block;
+    margin-top: 6px;
+  }
+}

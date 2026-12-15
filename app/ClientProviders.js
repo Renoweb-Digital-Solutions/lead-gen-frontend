@@ -14,6 +14,10 @@ export default function ClientProviders({
 }) {
   const [isDark] = useSessionState("renoweb-theme-dark", false);
   const pathname = usePathname();
+  // # Keep optional support/feedback overlays away from focused checkout.
+  // Authentication and analytics still wrap the route normally.
+  const focusedCheckout =
+    pathname === "/checkout" || pathname?.startsWith("/checkout/");
 
   useEffect(() => {
     // Only allow dark mode on dashboard and profile routes
@@ -30,11 +34,11 @@ export default function ClientProviders({
   return (
     <AuthProvider developmentLogin={developmentLogin}>
       {children}
-      <FloatingSupportButton />
+      {!focusedCheckout && <FloatingSupportButton />}
       {/* # The website assistant is restricted to signed-out public pages. */}
-      <PublicChatbot />
+      {!focusedCheckout && <PublicChatbot />}
       {/* # Feedback lives inside authentication and stays independent of pipeline execution. */}
-      <FeedbackWidget />
+      {!focusedCheckout && <FeedbackWidget />}
     </AuthProvider>
   );
 }

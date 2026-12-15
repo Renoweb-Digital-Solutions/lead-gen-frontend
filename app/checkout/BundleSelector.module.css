@@ -1,0 +1,674 @@
+/**
+ * # Compact CSS-perspective coverflow for the checkout bundle browser.
+ * Theme tokens are inherited from Checkout.module.css. Only one short stage is
+ * reserved regardless of catalog size. Side covers are previews; the explicit
+ * Add button and checkout strip communicate the independent purchase selection.
+ */
+
+/* ========================================================================== */
+/* # STUDIO FRAME AND BROWSING CHROME                                          */
+/* ========================================================================== */
+.picker {
+  min-width: 0;
+}
+.heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 3px;
+}
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+}
+.kicker > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 4px var(--wash);
+}
+.counter {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.counter > span {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+}
+.viewport {
+  overflow: hidden;
+  margin: 0 -12px;
+}
+.stage {
+  --step: 164px;
+  height: 300px;
+  position: relative;
+  perspective: 1000px;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  cursor: grab;
+}
+.stage:active {
+  cursor: grabbing;
+}
+.stage:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -5px;
+  border-radius: 14px;
+}
+.floor {
+  position: absolute;
+  bottom: 4px;
+  left: 8%;
+  right: 8%;
+  height: 65px;
+  border: 1px solid color-mix(in srgb, var(--blue) 14%, transparent);
+  border-radius: 50%;
+  transform: rotateX(66deg);
+  background: radial-gradient(ellipse, var(--wash), transparent 68%);
+  pointer-events: none;
+}
+.floor::after {
+  content: "";
+  position: absolute;
+  inset: 11px 20%;
+  border: 1px dashed color-mix(in srgb, var(--blue) 17%, transparent);
+  border-radius: 50%;
+}
+.picker:disabled .stage {
+  cursor: wait;
+  opacity: 0.75;
+}
+
+/* ========================================================================== */
+/* # PERSPECTIVE COVERS                                                       */
+/* Each card receives only position/color variables from local browsing state. */
+/* translateZ and rotation establish depth; z-index keeps hit targets ordered.  */
+/* ========================================================================== */
+.card {
+  position: absolute;
+  top: 17px;
+  left: 50%;
+  width: 252px;
+  height: 254px;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 17px 18px 15px;
+  border: 1px solid color-mix(in srgb, var(--cover-accent) 26%, var(--line));
+  border-radius: 15px;
+  color: var(--ink);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--cover-accent) 12%, var(--panel)),
+    var(--panel) 68%
+  );
+  box-shadow:
+    0 16px 27px #05132918,
+    inset 3px 0 0 color-mix(in srgb, var(--cover-accent) 28%, transparent);
+  transform: translateX(
+      calc(-50% + var(--offset) * var(--step) + var(--drag-shift))
+    )
+    translateZ(var(--depth)) rotateY(var(--rotation)) scale(var(--scale));
+  transform-origin: center center;
+  backface-visibility: hidden;
+  transition:
+    transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 260ms,
+    border-color 260ms,
+    box-shadow 260ms;
+  cursor: pointer;
+  overflow: hidden;
+}
+/* # Follow the pointer directly; restore easing for the released slide change. */
+.stage[data-dragging="true"] .card {
+  transition: none;
+}
+.card::before {
+  content: "";
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  right: -80px;
+  top: -80px;
+  transform: rotate(45deg);
+  border: 1px solid color-mix(in srgb, var(--cover-accent) 28%, transparent);
+  border-radius: 25px;
+  pointer-events: none;
+}
+.card[data-active="false"] {
+  opacity: 0.65;
+}
+.card[data-active="true"] {
+  box-shadow:
+    0 19px 35px #05132922,
+    0 0 0 1px color-mix(in srgb, var(--cover-accent) 12%, transparent);
+}
+.card[data-selected="true"] {
+  border-color: var(--blue);
+}
+.card[data-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+.cardTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cover-accent);
+  letter-spacing: 1.4px;
+  min-height: 16px;
+}
+.edition {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+.cardTitle {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.5;
+  letter-spacing: -0.35px;
+  margin-top: auto;
+}
+.cardBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 11px;
+  margin-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.cardBottom > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cardBottom strong {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.6px;
+  font-variant-numeric: tabular-nums;
+}
+.coverArt {
+  display: block;
+  height: 78px;
+  flex-shrink: 0;
+  position: relative;
+  margin-top: 4px;
+  color: var(--cover-accent);
+  pointer-events: none;
+}
+.orbit {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  left: 50%;
+  top: -3px;
+  transform: translateX(-50%);
+  border: 1px solid color-mix(in srgb, var(--cover-accent) 14%, transparent);
+  border-radius: 50%;
+}
+.orbit::after {
+  content: "";
+  position: absolute;
+  inset: 11px;
+  border: 1px dashed color-mix(in srgb, var(--cover-accent) 20%, transparent);
+  border-radius: 50%;
+}
+.coverStamp {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: absolute;
+  left: 50%;
+  top: 15px;
+  width: 40px;
+  height: 40px;
+  transform: translateX(-50%);
+  opacity: 0.34;
+}
+.resourceTokens {
+  position: absolute;
+  bottom: 7px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-left: 14px;
+}
+.token {
+  width: 40px;
+  height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin-left: -9px;
+  border: 1px solid color-mix(in srgb, var(--cover-accent) 30%, var(--line));
+  border-radius: 5px;
+  background: var(--panel);
+  box-shadow: 0 4px 9px #05132915;
+  transform: rotate(calc((var(--token-index) - 1) * 9deg))
+    translateY(calc(var(--token-index) * -2px));
+}
+.token b {
+  font-size: 12px;
+  font-weight: 650;
+  max-width: 32px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ========================================================================== */
+/* # EXPLICIT NAVIGATION AND PURCHASE SELECTION                               */
+/* Small covers are for browsing, while a clearly labelled button prices them. */
+/* ========================================================================== */
+.navigation {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+}
+.arrow {
+  width: 33px;
+  height: 33px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background 180ms,
+    border-color 180ms;
+}
+.arrow:hover:not(:disabled) {
+  border-color: var(--blue);
+  background: var(--wash);
+}
+.dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  flex-wrap: wrap;
+  max-width: 60%;
+}
+.dot {
+  width: 20px;
+  height: 32px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.dot > span {
+  width: 4px;
+  height: 4px;
+  background: var(--muted);
+  opacity: 0.5;
+  border-radius: 8px;
+  transition:
+    width 220ms,
+    background 220ms;
+}
+.dot[data-active="true"] > span {
+  width: 16px;
+  opacity: 1;
+  background: var(--blue);
+}
+.gestureHint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 9px 0 20px;
+}
+/* # Text remains readable at every viewport; only decorative token lettering
+   is miniature. Covers reserve slightly more room for the larger titles. */
+.detail {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.detailCopy {
+  flex: 1;
+  min-width: 0;
+}
+.detailLabel {
+  display: block;
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+.detail h3 {
+  margin: 7px 0 5px;
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 650;
+  letter-spacing: -0.35px;
+}
+.detail p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 0;
+  max-width: 360px;
+}
+.purchase {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+  max-width: 46%;
+}
+.price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+.price > strong {
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.9px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.price > span {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  font-size: 12px;
+}
+.price del {
+  color: var(--muted);
+}
+.price b {
+  font-weight: 500;
+  color: var(--green);
+}
+.addButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border: 1px solid var(--blue);
+  border-radius: 7px;
+  color: white;
+  background: #2563eb;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.addButton[data-selected="true"] {
+  background: var(--wash);
+  color: var(--blue);
+  border-color: var(--line);
+  opacity: 1;
+}
+.contents {
+  border-top: 1px dashed var(--line);
+  margin-bottom: 16px;
+}
+.contents summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.contents summary::-webkit-details-marker {
+  display: none;
+}
+.contents summary > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.contents summary b {
+  font-size: 12px;
+  color: var(--blue);
+  background: var(--wash);
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-weight: 500;
+}
+.contents[open] summary > svg {
+  transform: rotate(180deg);
+}
+.contents ul {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.contents li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.contents li > svg {
+  align-self: center;
+  color: var(--blue);
+  flex-shrink: 0;
+}
+.contents li > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.contents li > small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.contents li > b {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--blue);
+  white-space: nowrap;
+}
+.selection {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--wash);
+}
+.selection > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.selectionLabel {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 1.4px;
+  color: var(--blue);
+}
+.selectionName {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.planOnly {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 5px;
+  padding: 6px 0 6px 8px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--blue);
+  cursor: pointer;
+}
+.footnote {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: center;
+  margin: 10px 0 0;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* # Keep the depth cue on phones while fitting one cover and two side slivers. */
+@media (max-width: 540px) {
+  .stage {
+    --step: 136px;
+    height: 292px;
+  }
+  .card {
+    width: 244px;
+    height: 250px;
+    padding: 15px;
+  }
+  .coverArt {
+    height: 76px;
+  }
+  .cardTitle {
+    font-size: 15px;
+  }
+  .detail {
+    gap: 14px;
+    align-items: flex-start;
+  }
+  .purchase {
+    max-width: 48%;
+  }
+  .detail h3 {
+    font-size: 14px;
+  }
+  .detail p {
+    font-size: 12px;
+  }
+  .price > strong {
+    font-size: 21px;
+  }
+  .addButton {
+    padding: 8px 9px;
+    font-size: 12px;
+  }
+  .selection {
+    padding: 11px;
+  }
+  .dots {
+    max-width: 66%;
+  }
+  .navigation {
+    gap: 10px;
+  }
+}
+@media (max-width: 380px) {
+  .stage {
+    --step: 116px;
+  }
+  .detail {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .purchase {
+    max-width: none;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .price {
+    align-items: flex-start;
+  }
+  .price > span {
+    justify-content: flex-start;
+  }
+  .contents li {
+    flex-wrap: wrap;
+  }
+}
+/* # Reduced motion keeps previews usable with instant, flat slide changes. */
+@media (prefers-reduced-motion: reduce) {
+  .stage {
+    --drag-shift: 0px !important;
+  }
+  .card {
+    transform: translateX(calc(-50% + var(--offset) * var(--step)))
+      scale(var(--scale));
+    transition: none;
+  }
+  .arrow,
+  .dot > span {
+    transition: none;
+  }
+}
+
+/* # Longer helper text and CTA labels can wrap without squeezing descriptions. */
+.gestureHint {
+  line-height: 1.6;
+  flex-wrap: wrap;
+  text-align: center;
+}
+.addButton {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.5;
+}

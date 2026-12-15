@@ -1,0 +1,66 @@
+/* # Compact invoice action shared by history rows and receipt pages. Theme
+   tokens come from the host billing page; the control wraps on narrow screens. */
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 8px 0;
+  max-width: 300px;
+  white-space: normal;
+}
+.action button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--bill-line, var(--line, #607594));
+  border-radius: 10px;
+  padding: 10px 13px;
+  background: transparent;
+  color: var(--bill-ink, var(--ink, inherit));
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.action button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.action button:focus-visible {
+  outline: 2px solid #6799f5;
+  outline-offset: 3px;
+}
+.note,
+.error {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bill-muted, var(--muted, inherit));
+}
+.error {
+  border-left: 2px solid #d96b6b;
+  padding-left: 8px;
+}
+
+/* # History uses a small horizontal PDF action, not the receipt-page callout.
+   Tooltips/accessibility names retain the full meaning without widening rows.
+   Errors still appear when needed; idle helper copy stays off the table. */
+.compact {
+  display: inline-flex;
+  margin: 0;
+  max-width: 190px;
+  position: relative;
+}
+.compact button {
+  height: 32px;
+  min-width: 62px;
+  padding: 5px 8px;
+  gap: 5px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.compact .error {
+  max-width: 190px;
+  font-size: 12px;
+}

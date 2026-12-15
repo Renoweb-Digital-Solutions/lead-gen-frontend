@@ -136,6 +136,7 @@ async function subscription(db, account) {
             subscriptionId: 1,
             planId: 1,
             planAmount: 1,
+            isDiscountedFirstCycle: 1,
             planCurrency: 1,
             creditsPerCycle: 1,
             status: 1,
@@ -179,6 +180,7 @@ async function subscription(db, account) {
         _id: 0,
         subscriptionId: 1,
         planId: 1,
+        totalCheckoutAmount: 1,
         planAmount: 1,
         planCurrency: 1,
         status: 1,
@@ -202,7 +204,10 @@ async function subscription(db, account) {
       id: pendingRecord.subscriptionId,
       planId: pendingRecord.planId,
       name: pendingPlan?.name || pendingRecord.planId,
-      amount: number(pendingRecord.planAmount),
+      // # Pending checkout shows the whole reviewed basket, including add-ons.
+      amount: number(
+        pendingRecord.totalCheckoutAmount ?? pendingRecord.planAmount,
+      ),
       currency: pendingRecord.planCurrency || null,
       status: pendingRecord.status,
       authStatus: pendingRecord.authStatus,
@@ -213,9 +218,15 @@ async function subscription(db, account) {
   }
   if (!sub) return { current: null, pending };
   const plan = await db.collection("plans").findOne(
-    { planId: sub.planId, application: "SIMPLEADS" },
+    {
+      planId: sub.planId,
+      application: "SIMPLEADS",
+      currency: sub.planCurrency,
+    },
     {
       projection: {
+        // # This is the regular plan price in the subscription currency.
+        amount: 1,
         name: 1,
         billingType: 1,
         intervalType: 1,
@@ -232,7 +243,18 @@ async function subscription(db, account) {
       id: sub.subscriptionId,
       planId: sub.planId,
       name: plan?.name || sub.planId,
-      amount: number(sub.planAmount),
+      // # Membership pricing describes the regular catalog plan, not the
+      // first-cycle payment. The payment service persists a coupon-reduced
+      // planAmount (e.g. 800 instead of 999) on discounted subscriptions.
+      // Keep ledger/receipt values unchanged. A missing catalog row must not
+      // turn that temporary discount into a claimed recurring price.
+      amount:
+        sub.isFreeTier === true || sub.planAmount === 0
+          ? 0
+          : (number(plan?.amount) ??
+            (sub.isDiscountedFirstCycle === true
+              ? null
+              : number(sub.planAmount))),
       currency: sub.planCurrency || null,
       creditsPerCycle: number(sub.creditsPerCycle),
       status: sub.status,
@@ -353,7 +375,11 @@ function pendingCheckoutStages(account, kind) {
         [reference]: 1,
         resolvedPlanId: "$planId",
         createdAt: 1,
-        amount: subscription ? "$planAmount" : "$orderAmount",
+        // # Pending rows show today's complete basket, including one-time extras;
+        // legacy records without checkout totals retain their original plan amount.
+        amount: subscription
+          ? { $ifNull: ["$totalCheckoutAmount", "$planAmount"] }
+          : "$orderAmount",
         currency: subscription ? "$planCurrency" : "$orderCurrency",
         status: { $literal: "PENDING" },
         type: {

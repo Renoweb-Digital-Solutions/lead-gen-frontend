@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import ReceiptBreakdown from "./ReceiptBreakdown";
+import InvoiceDownload from "@/app/components/billing/InvoiceDownload";
 import {
   ArrowLeft,
   ArrowRight,
@@ -171,6 +173,7 @@ export default function PaymentResult({
       : null;
   const receipt = view?.receipt;
   const success = view?.status === "success";
+
   useEffect(() => {
     const section = storeRef.current;
     if (
@@ -403,6 +406,13 @@ export default function PaymentResult({
                   </div>
                 )}
               </dl>
+              {/* # Invoice snapshots apply only to a verified payment, never a pending checkout. */}
+              {success && (
+                <ReceiptBreakdown
+                  invoice={receipt.invoice}
+                  currency={receipt.currency}
+                />
+              )}
               <dl className={s.references}>
                 <Reference
                   label="Razorpay payment ID"
@@ -428,6 +438,12 @@ export default function PaymentResult({
                 />
                 <Reference label="Plan ID" value={receipt.planId} />
               </dl>
+              {/* # Same backend quota and frontend guards as payment history. */}
+              {success && !previewReceipt && receipt.transactionReference && (
+                <InvoiceDownload
+                  paymentReference={receipt.transactionReference}
+                />
+              )}
               <p className={s.receiptFoot}>
                 <LockKeyhole size={15} /> Visible only to your account. Keep
                 these references for support.
@@ -493,6 +509,9 @@ export default function PaymentResult({
               <Link href="/dashboard" className={s.primary}>
                 Go to dashboard
                 <ArrowRight size={18} />
+              </Link>
+              <Link href="/dashboard/downloads" className={s.textLink}>
+                Your purchased resources <ArrowUpRight size={15} />
               </Link>
               <Link href="/settings" className={s.textLink}>
                 View billing & transactions

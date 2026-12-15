@@ -2262,3 +2262,14 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* # Match compact invoice and detail actions without increasing history row height. */
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+}
+.rowActions > button {
+  flex-shrink: 0;
+}
