@@ -646,6 +646,7 @@ export default function LeadGenApp() {
                     <LiveContextSidebar
                       formState={formState}
                       activeStep={activeStep}
+                      onStepChange={goToStep}
                     />
                   </div>
                 )}
