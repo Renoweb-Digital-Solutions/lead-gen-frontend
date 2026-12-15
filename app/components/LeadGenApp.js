@@ -570,7 +570,11 @@ export default function LeadGenApp() {
                 </div>
                 {activeStep < 4 && (
                   <div className="hidden lg:block relative">
-                    <LiveContextSidebar formState={formState} activeStep={activeStep} />
+                    <LiveContextSidebar
+                      formState={formState}
+                      activeStep={activeStep}
+                      onStepChange={goToStep}
+                    />
                   </div>
                 )}
               </motion.div>
