@@ -557,6 +557,13 @@ export async function extractInstagramLeads(params, signal) {
     try {
       const errData = await res.json();
       errorDetail = errData.detail || errData.error || errorDetail;
+      // # FastAPI validation errors arrive as a list; show their messages, not "[object Object]".
+      if (Array.isArray(errorDetail)) {
+        errorDetail = errorDetail
+          .map((e) => String(e?.msg || "").replace(/^Value error,\s*/, ""))
+          .filter(Boolean)
+          .join(" ") || "Invalid filter settings.";
+      }
     } catch {
       // Fallback if not json
       const text = await res.text();

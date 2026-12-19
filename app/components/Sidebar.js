@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Users, Building2, Briefcase, Zap, Rocket, Check, Target, Map, Trash2, LogOut, X, Activity, Menu, Camera } from "lucide-react";
+import { Users, Building2, Briefcase, Zap, Rocket, Check, Target, Map, Trash2, LogOut, X, Activity, Menu, Camera, ChevronRight } from "lucide-react";
 import { useAuth } from "../lib/AuthContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -97,6 +97,30 @@ export default function Sidebar({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {/* # Mobile profile banner: the footer (with the desktop profile link) is
+            hidden below 1024px, and the top stays clear of the results sheet. */}
+        <Link
+          href="/profile"
+          onClick={() => onClose?.()}
+          aria-label={`Open profile for ${userName}`}
+          className="lg:hidden group relative overflow-hidden flex items-center gap-3 mb-5 p-3.5 rounded-2xl bg-gradient-to-br from-brand-blue via-brand-sky to-brand-cyan text-white shadow-[0_8px_24px_rgba(48,143,239,0.28)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
+        >
+          <span aria-hidden="true" className="pointer-events-none absolute -right-6 -top-8 w-24 h-24 rounded-full bg-white/15" />
+          <span aria-hidden="true" className="pointer-events-none absolute right-10 -bottom-10 w-20 h-20 rounded-full bg-white/10" />
+          <AccountAvatar
+            picture={account?.picture}
+            fallback={avatarLetter}
+            className="relative w-11 h-11 rounded-full bg-white/20 ring-2 ring-white/70 text-white flex items-center justify-center font-bold text-[16px] shrink-0 overflow-hidden"
+          />
+          <span className="relative flex flex-col min-w-0 flex-1">
+            <span className="text-[14px] font-bold truncate leading-tight">{userName}</span>
+            {userEmail && <span className="text-[11px] text-white/80 truncate mt-0.5">{userEmail}</span>}
+          </span>
+          <span className="relative shrink-0 flex items-center gap-0.5 text-[11px] font-bold bg-white/20 group-hover:bg-white/30 rounded-full pl-2.5 pr-1.5 py-1 transition-colors">
+            Profile <ChevronRight className="w-3.5 h-3.5" />
+          </span>
+        </Link>
 
         {/* Mobile Top Navigation */}
         <div className="lg:hidden flex flex-col gap-1 mb-6 pb-6 border-b border-border">
