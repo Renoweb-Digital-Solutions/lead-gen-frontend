@@ -11,6 +11,7 @@ export default function MultiSelect({
   placeholder = "Select options...",
   searchable = true,
   dropUp = false,
+  disabled = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -71,6 +72,7 @@ export default function MultiSelect({
           type="button"
           className="rw-dropdown-trigger"
           data-open={isOpen}
+          disabled={disabled}
           onClick={() => setIsOpen(!isOpen)}
           style={{ minHeight: 42 }}
         >
@@ -100,7 +102,7 @@ export default function MultiSelect({
           </svg>
         </button>
 
-        {isOpen && (
+        {isOpen && !disabled && (
           <div 
             className="rw-dropdown-menu"
             style={dropUp ? { bottom: "calc(100% + 4px)", top: "auto" } : {}}
@@ -154,6 +156,7 @@ export default function MultiSelect({
           {selected.map((tag) => (
             <span key={tag} className="rw-tag">
               {tag}
+              {!disabled && (
               <button
                 type="button"
                 onClick={() => removeTag(tag)}
@@ -161,6 +164,7 @@ export default function MultiSelect({
               >
                 ×
               </button>
+              )}
             </span>
           ))}
         </div>

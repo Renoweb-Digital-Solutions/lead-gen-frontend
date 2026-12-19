@@ -183,15 +183,23 @@ export default function PeopleStep({ formState, updateField }) {
 
       {/* ── Location ────────────────────────────────────────── */}
       <Card title="Person Location" zIndex={20}>
+        <p className="text-[12px] text-brand-blue bg-brand-blue/5 border border-brand-blue/15 rounded-lg px-3 py-2 mb-5">
+          This location is also applied to the Company step. Person and company location must always be the same.
+        </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           <SearchableDropdown
             label="Country"
             options={countryOptions}
             value={selectedCountryName || null}
             onChange={(val) => {
-              updateField("personLocationCountryIncludes", val ? [val] : []);
+              // Company location mirrors person location (locked on Company step)
+              const country = val ? [val] : [];
+              updateField("personLocationCountryIncludes", country);
               updateField("personLocationStateIncludes", []);
               updateField("personLocationCityIncludes", []);
+              updateField("companyLocationCountryIncludes", country);
+              updateField("companyLocationStateIncludes", []);
+              updateField("companyLocationCityIncludes", []);
             }}
             placeholder="Select a country..."
             dropUp={true}
@@ -201,8 +209,11 @@ export default function PeopleStep({ formState, updateField }) {
             options={stateOptions}
             value={selectedStateName || null}
             onChange={(val) => {
-              updateField("personLocationStateIncludes", val ? [val] : []);
+              const state = val ? [val] : [];
+              updateField("personLocationStateIncludes", state);
               updateField("personLocationCityIncludes", []);
+              updateField("companyLocationStateIncludes", state);
+              updateField("companyLocationCityIncludes", []);
             }}
             placeholder={selectedCountryIso ? "Select a state..." : "Select a country first"}
             dropUp={true}
@@ -211,7 +222,10 @@ export default function PeopleStep({ formState, updateField }) {
             label="City"
             options={cityOptions}
             selected={formState.personLocationCityIncludes}
-            onChange={(val) => updateField("personLocationCityIncludes", val)}
+            onChange={(val) => {
+              updateField("personLocationCityIncludes", val);
+              updateField("companyLocationCityIncludes", val);
+            }}
             placeholder={selectedStateIso ? "Select cities..." : "Select a state first"}
             dropUp={true}
           />

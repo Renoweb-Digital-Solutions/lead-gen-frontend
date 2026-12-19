@@ -1,7 +1,6 @@
 "use client";
 
 import { AuthProvider } from "./lib/AuthContext";
-import FloatingSupportButton from "./components/FloatingSupportButton";
 import FeedbackWidget from "./components/FeedbackWidget";
 import { useSessionState } from "./hooks/useSessionState";
 import { useEffect } from "react";
@@ -27,7 +26,7 @@ export default function ClientProviders({ children }) {
   return (
     <AuthProvider>
       {children}
-      <FloatingSupportButton />
+      {/* # Support now lives in the dashboard Header; the floating bubble is the theme toggle. */}
       {/* # The website assistant is restricted to signed-out public pages. */}
       <PublicChatbot />
       {/* # Feedback lives inside authentication and stays independent of pipeline execution. */}

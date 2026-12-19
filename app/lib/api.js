@@ -236,9 +236,9 @@ function buildRequestBody(formState, defaultFilename = "summary.csv") {
       companyNameIncludes: formState.companyNameIncludes,
       companyNameMatchMode: formState.companyNameMatchMode,
       companyMatchMode: formState.companyMatchMode,
-      companyLocationCountryIncludes: formState.companyLocationCountryIncludes,
-      companyLocationStateIncludes: formState.companyLocationStateIncludes,
-      companyLocationCityIncludes: formState.companyLocationCityIncludes,
+      companyLocationCountryIncludes: formState.personLocationCountryIncludes, // locked to person location
+      companyLocationStateIncludes: formState.personLocationStateIncludes,
+      companyLocationCityIncludes: formState.personLocationCityIncludes,
       companyDomainMatchMode: formState.companyDomainMatchMode,
       companyDomainIncludes: formState.companyDomainIncludes,
       companyEmployeeSizeIncludes: formState.companyEmployeeSizeIncludes,

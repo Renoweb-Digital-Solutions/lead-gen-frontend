@@ -13,7 +13,6 @@ import {
   COMPANY_SIZES,
   COMPANY_INDUSTRIES,
 } from "../../lib/constants";
-import { Country, State, City } from "country-state-city";
 import SearchableDropdown from "../inputs/SearchableDropdown";
 
 const sectionVariants = {
@@ -36,32 +35,10 @@ const Card = ({ title, children, zIndex }) => (
 );
 
 export default function CompanyStep({ formState, updateField }) {
-  // Cascading Location Logic
-  const countryOptions = Country.getAllCountries().map(c => ({
-    label: c.name,
-    value: c.name,
-    isoCode: c.isoCode
-  }));
-
-  const selectedCountryName = formState.companyLocationCountryIncludes?.[0];
-  const selectedCountry = countryOptions.find(c => c.value === selectedCountryName);
-  const selectedCountryIso = selectedCountry?.isoCode;
-
-  const stateOptions = selectedCountryIso 
-    ? State.getStatesOfCountry(selectedCountryIso).map(s => ({
-        label: s.name,
-        value: s.name,
-        isoCode: s.isoCode
-      }))
-    : [];
-
-  const selectedStateName = formState.companyLocationStateIncludes?.[0];
-  const selectedState = stateOptions.find(s => s.value === selectedStateName);
-  const selectedStateIso = selectedState?.isoCode;
-
-  const cityOptions = (selectedCountryIso && selectedStateIso)
-    ? City.getCitiesOfState(selectedCountryIso, selectedStateIso).map(c => c.name)
-    : [];
+  // Company location is locked to the Person location (set on the People step)
+  const lockedCountry = formState.personLocationCountryIncludes?.[0] || null;
+  const lockedState = formState.personLocationStateIncludes?.[0] || null;
+  const lockedCities = formState.personLocationCityIncludes || [];
 
   return (
     <motion.div
@@ -164,37 +141,37 @@ export default function CompanyStep({ formState, updateField }) {
 
       {/* ── Location ────────────────────────────────────────── */}
       <Card title="Company Location" zIndex={10}>
+        <p className="flex items-start gap-2 text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-5">
+          <span aria-hidden="true">🔒</span>
+          <span>
+            Company location is locked to the Person location and must be the same.
+            To change it, edit <strong>Person Location</strong> on the People step.
+          </span>
+        </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           <SearchableDropdown
             label="Country"
-            options={countryOptions}
-            value={selectedCountryName || null}
-            onChange={(val) => {
-              updateField("companyLocationCountryIncludes", val ? [val] : []);
-              updateField("companyLocationStateIncludes", []);
-              updateField("companyLocationCityIncludes", []);
-            }}
-            placeholder="Select a country..."
-            dropUp={true}
+            options={[]}
+            value={lockedCountry}
+            onChange={() => {}}
+            placeholder="Set on People step"
+            disabled
           />
           <SearchableDropdown
             label="State / Region"
-            options={stateOptions}
-            value={selectedStateName || null}
-            onChange={(val) => {
-              updateField("companyLocationStateIncludes", val ? [val] : []);
-              updateField("companyLocationCityIncludes", []);
-            }}
-            placeholder={selectedCountryIso ? "Select a state..." : "Select a country first"}
-            dropUp={true}
+            options={[]}
+            value={lockedState}
+            onChange={() => {}}
+            placeholder="Set on People step"
+            disabled
           />
           <MultiSelect
             label="City"
-            options={cityOptions}
-            selected={formState.companyLocationCityIncludes}
-            onChange={(val) => updateField("companyLocationCityIncludes", val)}
-            placeholder={selectedStateIso ? "Select cities..." : "Select a state first"}
-            dropUp={true}
+            options={[]}
+            selected={lockedCities}
+            onChange={() => {}}
+            placeholder="Set on People step"
+            disabled
           />
         </div>
       </Card>

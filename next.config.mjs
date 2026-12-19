@@ -6,6 +6,11 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
+  // # Expose APP_ENV to the browser (inlined at build time). Dev-only UI such as
+  // # the API status indicator renders only when this is "development".
+  env: {
+    NEXT_PUBLIC_APP_ENV: process.env.APP_ENV || "",
+  },
 };
 
 export default function configureNext(phase) {
