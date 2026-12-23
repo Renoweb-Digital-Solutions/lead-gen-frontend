@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSessionState } from "../hooks/useSessionState";
 import ThemeToggle from "../components/ThemeToggle";
@@ -28,6 +28,14 @@ function UserRow({ user, onSuspendClick, onUnsuspendClick, onEmailClick }) {
           {user.username}
           {user.is_admin && <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-[var(--rw-deep-blue)]">Admin</span>}
           {user.email && user.email !== user.username && <div className="mt-1 text-xs font-normal text-gray-500">{user.email}</div>}
+        </td>
+        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+          {user.created_at ? (
+            <span title={new Date(user.created_at).toLocaleString()} className="flex items-center">
+              <Calendar className="w-3 h-3 mr-1.5 text-gray-400" />
+              {new Date(user.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+            </span>
+          ) : "—"}
         </td>
         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
           {user.runs ? user.runs.length : 0} runs
@@ -72,7 +80,7 @@ function UserRow({ user, onSuspendClick, onUnsuspendClick, onEmailClick }) {
       </tr>
       {expanded && (
         <tr>
-          <td colSpan={3} className="px-6 py-4 bg-gray-50 border-b border-gray-200">
+          <td colSpan={4} className="px-6 py-4 bg-gray-50 border-b border-gray-200">
             {(!user.runs || user.runs.length === 0) ? (
               <p className="text-sm text-gray-500 italic py-2 text-center">No runs recorded for this user.</p>
             ) : (
@@ -153,6 +161,25 @@ export default function AdminDashboard() {
   const [suspendReason, setSuspendReason] = useState("");
   const [isSuspending, setIsSuspending] = useState(false);
   const [emailStudio, setEmailStudio] = useState(null);
+  const [userSort, setUserSort] = useState("newest");
+  const [usersPage, setUsersPage] = useState(1);
+  const usersPageSize = 20;
+  const joinedAt = (u) => (u.created_at ? new Date(u.created_at).getTime() || 0 : 0);
+  const sortedUsers = useMemo(() => {
+    const list = [...users];
+    const byName = (a, b) => (a.username || "").localeCompare(b.username || "", undefined, { sensitivity: "base" });
+    const sorters = {
+      newest: (a, b) => joinedAt(b) - joinedAt(a),
+      oldest: (a, b) => joinedAt(a) - joinedAt(b),
+      runs: (a, b) => (b.runs?.length || 0) - (a.runs?.length || 0) || byName(a, b),
+      name: byName,
+    };
+    return list.sort(sorters[userSort] || sorters.newest);
+  }, [users, userSort]);
+  const usersTotalPages = Math.max(1, Math.ceil(sortedUsers.length / usersPageSize));
+  const usersCurrentPage = Math.min(usersPage, usersTotalPages);
+  const usersStart = (usersCurrentPage - 1) * usersPageSize;
+  const visibleUsers = sortedUsers.slice(usersStart, usersStart + usersPageSize);
   const router = useRouter();
 
   const loadData = useCallback(async (isRefresh = false) => {
@@ -381,9 +408,24 @@ export default function AdminDashboard() {
                     <Users className="w-5 h-5 mr-2 text-gray-400" />
                     Registered Users
                   </h3>
-                  <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-[var(--rw-surface-hover)] text-[var(--rw-deep-blue)]">
-                    {users.length} Total Users
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-2 text-sm text-gray-500">
+                      Sort by
+                      <select
+                        value={userSort}
+                        onChange={(e) => { setUserSort(e.target.value); setUsersPage(1); }}
+                        className="rounded-lg border border-gray-200 bg-[var(--rw-surface)] px-2 py-1 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#308fef]"
+                      >
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="runs">Most runs</option>
+                        <option value="name">Name (A–Z)</option>
+                      </select>
+                    </label>
+                    <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-[var(--rw-surface-hover)] text-[var(--rw-deep-blue)]">
+                      {users.length} Total Users
+                    </span>
+                  </div>
                 </div>
                 
                 <div className="overflow-x-auto">
@@ -392,6 +434,9 @@ export default function AdminDashboard() {
                       <tr>
                         <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">
                           User / Email
+                        </th>
+                        <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">
+                          Joined
                         </th>
                         <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">
                           Total Runs
@@ -404,12 +449,12 @@ export default function AdminDashboard() {
                     <tbody className="bg-[var(--rw-surface)] divide-y divide-gray-200">
                       {users.length === 0 ? (
                         <tr>
-                          <td colSpan={3} className="px-6 py-10 text-center text-gray-500 font-medium">
+                          <td colSpan={4} className="px-6 py-10 text-center text-gray-500 font-medium">
                             No users found.
                           </td>
                         </tr>
                       ) : (
-                        users.map((user) => (
+                        visibleUsers.map((user) => (
                           <UserRow 
                             onEmailClick={(user) => setEmailStudio({ user })}
                             key={user._id} 
@@ -422,6 +467,34 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                 </div>
+                {users.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-6 py-3 text-sm text-gray-500">
+                    <span aria-live="polite">
+                      Showing {usersStart + 1}–{Math.min(usersStart + usersPageSize, sortedUsers.length)} of {sortedUsers.length} users
+                    </span>
+                    {usersTotalPages > 1 && (
+                      <nav aria-label="Registered users pages" className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setUsersPage(usersCurrentPage - 1)}
+                          disabled={usersCurrentPage === 1}
+                          className="rounded-lg border border-gray-200 px-3 py-1.5 text-[var(--rw-deep-blue)] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Previous
+                        </button>
+                        <span>Page {usersCurrentPage} of {usersTotalPages}</span>
+                        <button
+                          type="button"
+                          onClick={() => setUsersPage(usersCurrentPage + 1)}
+                          disabled={usersCurrentPage === usersTotalPages}
+                          className="rounded-lg border border-gray-200 px-3 py-1.5 text-[var(--rw-deep-blue)] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Next
+                        </button>
+                      </nav>
+                    )}
+                  </div>
+                )}
               </>
             )}
 
