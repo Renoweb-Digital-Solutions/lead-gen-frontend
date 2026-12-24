@@ -330,9 +330,21 @@ export const STEPS = [
 ];
 
 // ─── Default Form State ───────────────────────────────────
+// # Share the cap between the controls, restored form state, and API payloads.
+export const MAX_RESULTS_PER_RUN = 300;
+
+export function clampRunVolume(value) {
+  const parsed = Number(value);
+  if (value === null || value === undefined || !Number.isFinite(parsed)) {
+    return MAX_RESULTS_PER_RUN;
+  }
+  return Math.max(10, Math.min(MAX_RESULTS_PER_RUN, Math.trunc(parsed)));
+}
+
 export const DEFAULT_FORM_STATE = {
   // People
-  totalResults: 1000,
+  // # Each search can request at most 300 people, including restored sessions.
+  totalResults: MAX_RESULTS_PER_RUN,
   emailStatus: null,
   hasEmail: null,
   hasPhone: null,
@@ -363,7 +375,8 @@ export const DEFAULT_FORM_STATE = {
 
   // Jobs
   includeJobs: true,
-  jobsRows: 1000,
+  // # Keep the jobs step consistent with the initial people search volume.
+  jobsRows: MAX_RESULTS_PER_RUN,
   jobsTitle: "",
   jobsLocation: "",
   jobsPublishedAt: "r604800",

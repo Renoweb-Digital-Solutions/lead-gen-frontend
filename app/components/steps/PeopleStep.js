@@ -15,6 +15,7 @@ import {
   SENIORITY_OPTIONS,
   PERSON_FUNCTIONS,
   PERSON_TITLES,
+  MAX_RESULTS_PER_RUN,
 } from "../../lib/constants";
 import { Country, State, City } from "country-state-city";
 
@@ -85,7 +86,7 @@ export default function PeopleStep({ formState, updateField }) {
           value={formState.totalResults}
           onChange={(val) => updateField("totalResults", val)}
           min={10}
-          max={1000}
+          max={MAX_RESULTS_PER_RUN}
           step={10}
         />
       </Card>

@@ -1,11 +1,24 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useSessionState } from "./useSessionState";
-import { DEFAULT_FORM_STATE } from "../lib/constants";
+import { DEFAULT_FORM_STATE, clampRunVolume } from "../lib/constants";
 import { trackLeadgenChange } from "../lib/interactionAnalytics";
 
 const STORAGE_KEY = "renoweb-leadgen-form";
+
+function normalizeFormState(saved) {
+  // # Keep existing filters while replacing old 1,000-row session values with
+  // # valid volumes. Every consumer receives capped state before rendering.
+  const values =
+    saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  return {
+    ...DEFAULT_FORM_STATE,
+    ...values,
+    totalResults: clampRunVolume(values.totalResults),
+    jobsRows: clampRunVolume(values.jobsRows),
+  };
+}
 
 /**
  * Custom Hook: useFormState
@@ -26,17 +39,33 @@ const STORAGE_KEY = "renoweb-leadgen-form";
  * - `clearAll`: Function() to wipe all form state back to defaults and clear storage.
  */
 export function useFormState() {
-  const [formState, setFormState, clearState] = useSessionState(
+  const [savedFormState, setFormState, clearState] = useSessionState(
     STORAGE_KEY,
     DEFAULT_FORM_STATE
   );
+
+  const formState = useMemo(
+    () => normalizeFormState(savedFormState),
+    [savedFormState]
+  );
+
+  useEffect(() => {
+    // # Repair persisted volumes too, so refreshes and other subscribers no
+    // # longer reload an obsolete value. This migration does not reset filters.
+    if (
+      savedFormState?.totalResults !== formState.totalResults ||
+      savedFormState?.jobsRows !== formState.jobsRows
+    ) {
+      setFormState(formState);
+    }
+  }, [savedFormState, formState, setFormState]);
 
   /** Update a single field */
   const updateField = useCallback(
     (field, value) => {
       // # Tracking is fire-and-forget and does not alter the persisted form value.
       trackLeadgenChange(field, value);
-      setFormState((prev) => ({ ...prev, [field]: value }));
+      setFormState((prev) => normalizeFormState({ ...prev, [field]: value }));
     },
     [setFormState]
   );
@@ -46,7 +75,7 @@ export function useFormState() {
     (updates) => {
       // # Only explicitly approved settings are inspected by the analytics helper.
       Object.entries(updates).forEach(([field, value]) => trackLeadgenChange(field, value));
-      setFormState((prev) => ({ ...prev, ...updates }));
+      setFormState((prev) => normalizeFormState({ ...prev, ...updates }));
     },
     [setFormState]
   );

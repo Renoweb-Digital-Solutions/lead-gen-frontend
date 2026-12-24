@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import SliderInput from "../inputs/SliderInput";
 import SearchableDropdown from "../inputs/SearchableDropdown";
 import Toggle from "../inputs/Toggle";
-import { JOB_RECENCY_OPTIONS } from "../../lib/constants";
+import { JOB_RECENCY_OPTIONS, MAX_RESULTS_PER_RUN } from "../../lib/constants";
 
 const sectionVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -59,7 +59,7 @@ export default function JobsStep({ formState, updateField }) {
               value={formState.jobsRows}
               onChange={(val) => updateField("jobsRows", val)}
               min={10}
-              max={1000}
+              max={MAX_RESULTS_PER_RUN}
               step={10}
             />
           </Card>

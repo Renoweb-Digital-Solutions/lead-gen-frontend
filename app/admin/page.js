@@ -8,6 +8,7 @@ import EmailStudio from "./EmailStudio";
 import BehaviourDashboard from "./BehaviourDashboard";
 import TicketManager from "./TicketManager";
 import FeedbackInbox from "./FeedbackInbox";
+import AgentAccounts from "./AgentAccounts";
 import { fetchAdminUsersAndRuns, apiSuspendUser, apiUnsuspendUser } from "../lib/api";
 import { LogOut, Users, Activity, CheckCircle, XCircle, AlertCircle, Calendar, ChevronDown, ChevronUp, MessageSquare, MessageCircleHeart, RefreshCw, BarChart3, Ban, Unlock, Mail } from "lucide-react";
 
@@ -152,6 +153,8 @@ export default function AdminDashboard() {
   const [isDark, setIsDark] = useSessionState("renoweb-theme-dark", false);
   const [activeTab, setActiveTab] = useState("users"); // # Users, tickets, analytics, and product feedback have separate views.
   const [users, setUsers] = useState([]);
+  const [agents, setAgents] = useState([]);
+  const [agentAccountsAvailable, setAgentAccountsAvailable] = useState(false);
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -211,6 +214,10 @@ export default function AdminDashboard() {
       ]);
       
       setUsers(usersData.users || []);
+      // # Agent accounts are displayed separately from human email/admin flows.
+      const returnedAgents = usersData.agents;
+      setAgents(Array.isArray(returnedAgents) ? returnedAgents : []);
+      setAgentAccountsAvailable(Array.isArray(returnedAgents));
       setError("");
       setTickets(ticketsData.tickets || []);
     } catch (err) {
@@ -370,7 +377,7 @@ export default function AdminDashboard() {
             </h1>
             <p className="mt-2 text-sm text-gray-500 font-medium">
               {activeTab === "users" 
-                ? "Monitor user accounts and their lead generation runs across all tools."
+                ? "Monitor human accounts, agent API access, and runs across all tools."
                 : activeTab === "feedback"
                 ? "See how users feel about Simpleads and what they would like us to improve."
                 : activeTab === "analytics"
@@ -403,6 +410,8 @@ export default function AdminDashboard() {
           <div className="bg-[var(--rw-surface)] shadow rounded-xl overflow-hidden border border-gray-100">
             {activeTab === "users" && (
               <>
+                {/* # Pin agent identities above the paginated human user table. */}
+                <AgentAccounts agents={agents} available={agentAccountsAvailable} />
                 <div className="px-6 py-5 border-b border-gray-200 flex items-center justify-between bg-gray-50">
                   <h3 className="text-lg leading-6 font-medium text-gray-900 flex items-center">
                     <Users className="w-5 h-5 mr-2 text-gray-400" />

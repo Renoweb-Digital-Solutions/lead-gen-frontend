@@ -4,7 +4,7 @@ if (!BASE_URL) {
   console.warn("Warning: NEXT_PUBLIC_API_URL is not defined in the environment variables.");
 }
 
-import { EXPORT_FORMATS } from "./constants";
+import { EXPORT_FORMATS, clampRunVolume } from "./constants";
 
 /**
  * Helper to automatically attach the Authorization token.
@@ -218,7 +218,8 @@ export async function checkHealth() {
 function buildRequestBody(formState, defaultFilename = "summary.csv") {
   return {
     input: {
-      totalResults: formState.totalResults,
+      // # Cap at the request boundary as well as in the visible controls.
+      totalResults: clampRunVolume(formState.totalResults),
       resetSavedProgress: formState.resetProgress,
       emailStatus: formState.emailStatus === null ? undefined : formState.emailStatus,
       hasEmail: formState.hasEmail,
@@ -252,7 +253,7 @@ function buildRequestBody(formState, defaultFilename = "summary.csv") {
     filename: formState.filename || defaultFilename,
     limit_items: formState.limitItems,
     strict_output_schema: formState.strictOutputSchema,
-    jobs_rows: formState.jobsRows,
+    jobs_rows: clampRunVolume(formState.jobsRows),
     include_jobs: formState.includeJobs,
     jobs_title: formState.jobsTitle,
     jobs_location: formState.jobsLocation,

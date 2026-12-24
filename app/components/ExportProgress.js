@@ -108,7 +108,7 @@ function formatElapsed(seconds) {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-export default function ExportProgress({ isActive, totalResults = 1000, logType = "apollo", progressState }) {
+export default function ExportProgress({ isActive, totalResults = 300, logType = "apollo", progressState }) {
   const [logs, setLogs] = useState([]);
   const [elapsed, setElapsed] = useState(0);
   const nextIndexRef = useRef(0);
