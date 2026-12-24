@@ -1,7 +1,6 @@
 "use client";
 
 import { AuthProvider } from "./lib/AuthContext";
-import FloatingSupportButton from "./components/FloatingSupportButton";
 import FeedbackWidget from "./components/FeedbackWidget";
 import { useSessionState } from "./hooks/useSessionState";
 import { useEffect } from "react";
@@ -14,8 +13,7 @@ export default function ClientProviders({
 }) {
   const [isDark] = useSessionState("renoweb-theme-dark", false);
   const pathname = usePathname();
-  // # Keep optional support/feedback overlays away from focused checkout.
-  // Authentication and analytics still wrap the route normally.
+  // # Checkout keeps its focused layout without floating assistant or feedback overlays.
   const focusedCheckout =
     pathname === "/checkout" || pathname?.startsWith("/checkout/");
 
@@ -34,7 +32,7 @@ export default function ClientProviders({
   return (
     <AuthProvider developmentLogin={developmentLogin}>
       {children}
-      {!focusedCheckout && <FloatingSupportButton />}
+      {/* # Support now lives in the dashboard Header; the floating bubble is the theme toggle. */}
       {/* # The website assistant is restricted to signed-out public pages. */}
       {!focusedCheckout && <PublicChatbot />}
       {/* # Feedback lives inside authentication and stays independent of pipeline execution. */}

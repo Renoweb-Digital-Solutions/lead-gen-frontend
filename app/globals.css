@@ -1503,6 +1503,7 @@ body {
   }
 
   .rw-header-theme,
+  .rw-header-support,
   .rw-header-logout {
     grid-row: 1;
     width: 40px;
@@ -1511,7 +1512,8 @@ body {
     padding: 0;
   }
 
-  .rw-header-theme {
+  .rw-header-theme,
+  .rw-header-support {
     grid-column: 2;
   }
 

@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { checkHealth } from "../lib/api";
-import HeaderCreditBalance from "./HeaderCreditBalance";
-import AccountMenu from "./AccountMenu";
 import {
   Target,
   Map,
@@ -13,7 +12,11 @@ import {
   Camera,
   Sun,
   Moon,
+  LifeBuoy,
 } from "lucide-react";
+import HeaderCreditBalance from "./HeaderCreditBalance";
+import AccountMenu from "./AccountMenu";
+import SupportTicketModal from "./SupportTicketModal";
 import { useRouter } from "next/navigation";
 
 /**
@@ -36,6 +39,11 @@ import { useRouter } from "next/navigation";
 
 import { PIPELINES as MODULES } from "../lib/pipelinesConfig";
 
+// # The API status indicator is a developer aid: shown only when APP_ENV=development.
+const IS_DEV = process.env.NEXT_PUBLIC_APP_ENV === "development";
+
+const noopSubscribe = () => () => {};
+
 export default function Header({
   onClearAll,
   activeModule,
@@ -43,30 +51,40 @@ export default function Header({
   onToggleSidebar,
   isDark,
   onToggleTheme,
-  creditRefreshKey,
+  creditRefreshKey = "",
 }) {
   const [health, setHealth] = useState(null);
+  const [supportOpen, setSupportOpen] = useState(false);
+  // # Floating controls are portaled to <body>: the header's backdrop-blur would
+  // # otherwise become the containing block for position:fixed children.
+  // # Portals need document, so render them only on the client.
+  const isClient = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
   const router = useRouter();
 
   useEffect(() => {
-    let mounted = true;
+    if (!IS_DEV) return;
+    let active = true;
     const check = async () => {
       try {
         const data = await checkHealth();
-        if (mounted) setHealth(data);
+        if (active) setHealth(data);
       } catch {
-        if (mounted) setHealth(null);
+        if (active) setHealth(null);
       }
     };
     check();
     const interval = setInterval(check, 30000);
     return () => {
-      mounted = false;
+      active = false;
       clearInterval(interval);
     };
   }, []);
 
-  return (
+  const header = (
     <header className="rw-header shadow-sm border-b border-border bg-surface/90 backdrop-blur-md">
       {/* Left: Logo + Module Tabs */}
       <div className="rw-header-brand">
@@ -83,7 +101,11 @@ export default function Header({
         <div
           onClick={() => router.push("/dashboard")}
           className="rw-header-logo cursor-pointer transition-opacity hover:opacity-80"
-          style={{ display: "flex", alignItems: "center", gap: 3 }}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 3,
+          }}
         >
           <div
             className="rw-header-wordmark"
@@ -102,7 +124,6 @@ export default function Header({
 
         {/* Divider */}
         <div
-          className="hidden lg:block"
           style={{
             width: 1,
             height: 24,
@@ -178,40 +199,42 @@ export default function Header({
       </div>
 
       {/* Right side */}
-      <div className="flex items-center gap-2 lg:gap-4 rw-header-actions">
-        {/* # Keep the wallet visible beside API status in every dashboard module. */}
+      <div className="rw-header-actions flex items-center gap-2 lg:gap-4">
+        {/* # Keep the wallet visible across tools; refresh after reservations and settlement. */}
         <div className="rw-header-wallet">
           <HeaderCreditBalance refreshKey={creditRefreshKey} />
         </div>
         {/* Desktop-only items */}
         <div className="hidden lg:flex items-center gap-4">
-          {/* Health status */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 12,
-              color: "var(--rw-text-muted)",
-            }}
-          >
+          {/* Health status (development only) */}
+          {IS_DEV && (
             <div
-              className={`rw-status-dot relative ${
-                health?.ok
-                  ? "rw-status-dot-online shadow-[0_0_8px_rgba(16,185,129,0.6)]"
-                  : "rw-status-dot-offline shadow-[0_0_8px_rgba(239,68,68,0.6)]"
-              }`}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12,
+                color: "var(--rw-text-muted)",
+              }}
             >
-              {health?.ok ? (
-                <div className="absolute inset-0 rounded-full bg-emerald-400 animate-ping opacity-75" />
-              ) : (
-                <div className="absolute inset-0 rounded-full bg-red-400 animate-ping opacity-75" />
-              )}
+              <div
+                className={`rw-status-dot relative ${
+                  health?.ok
+                    ? "rw-status-dot-online shadow-[0_0_8px_rgba(16,185,129,0.6)]"
+                    : "rw-status-dot-offline shadow-[0_0_8px_rgba(239,68,68,0.6)]"
+                }`}
+              >
+                {health?.ok ? (
+                  <div className="absolute inset-0 rounded-full bg-emerald-400 animate-ping opacity-75" />
+                ) : (
+                  <div className="absolute inset-0 rounded-full bg-red-400 animate-ping opacity-75" />
+                )}
+              </div>
+              <span className="font-medium">
+                {health?.ok ? "API Online" : "API Offline"}
+              </span>
             </div>
-            <span className="font-medium">
-              {health?.ok ? "API Online" : "API Offline"}
-            </span>
-          </div>
+          )}
 
           {/* Clear Data button */}
           {onClearAll && (
@@ -242,27 +265,60 @@ export default function Header({
           )}
         </div>
 
-        {/* Theme Toggle button */}
+        {/* Support button (opens the support ticket / FAQ modal) */}
         <button
           type="button"
-          className="rw-header-theme rw-btn rw-btn-ghost hover:bg-[var(--rw-surface-hover)] p-2 lg:px-3 lg:py-2 text-brand-sky"
-          onClick={onToggleTheme}
-          title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-          aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          className="rw-header-support rw-btn rw-btn-ghost hover:bg-[var(--rw-surface-hover)] p-2 lg:px-3 lg:py-2 text-brand-sky"
+          // # Hold feedback prompts while the user is writing a support request.
+          data-feedback-blocking={supportOpen ? "true" : undefined}
+          onClick={() => setSupportOpen(true)}
+          title="Support"
         >
-          {isDark ? (
-            <Sun className="w-5 h-5 lg:w-4 lg:h-4 text-brand-sky hover:text-brand-sky/80" />
-          ) : (
-            <Moon className="w-5 h-5 lg:w-4 lg:h-4 text-brand-sky hover:text-brand-sky/80" />
-          )}
+          <LifeBuoy className="w-5 h-5 lg:w-4 lg:h-4 text-brand-sky" />
           <span className="hidden lg:inline font-bold text-[13px] ml-1">
-            {isDark ? "Light" : "Dark"}
+            Support
           </span>
         </button>
 
-        {/* # Profile owns account navigation; the shared header retains its existing theme. */}
-        <AccountMenu />
+        {/* # Preserve billing/settings navigation within main's header layout. */}
+        <div className="rw-header-logout flex items-center">
+          <AccountMenu />
+        </div>
       </div>
     </header>
+  );
+
+  return (
+    <>
+      {header}
+      {isClient &&
+        createPortal(
+          <>
+            {/* Floating theme toggle (bottom-right) */}
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                aria-label={
+                  isDark ? "Switch to Light Mode" : "Switch to Dark Mode"
+                }
+                className="fixed bottom-6 right-6 z-[120] bg-[#023dbb] hover:bg-[#308fef] text-white rounded-full p-4 shadow-xl hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 flex items-center justify-center group"
+              >
+                {isDark ? (
+                  <Sun className="w-6 h-6 group-hover:rotate-45 transition-transform" />
+                ) : (
+                  <Moon className="w-6 h-6 group-hover:-rotate-12 transition-transform" />
+                )}
+              </button>
+            )}
+            <SupportTicketModal
+              isOpen={supportOpen}
+              onClose={() => setSupportOpen(false)}
+            />
+          </>,
+          document.body,
+        )}
+    </>
   );
 }

@@ -6,7 +6,7 @@ if (!BASE_URL) {
   );
 }
 
-import { EXPORT_FORMATS } from "./constants";
+import { EXPORT_FORMATS, clampRunVolume } from "./constants";
 
 /**
  * Helper to automatically attach the Authorization token.
@@ -280,7 +280,8 @@ export async function checkHealth() {
 function buildRequestBody(formState, defaultFilename = "summary.csv") {
   return {
     input: {
-      totalResults: formState.totalResults,
+      // # Cap at the request boundary as well as in the visible controls.
+      totalResults: clampRunVolume(formState.totalResults),
       resetSavedProgress: formState.resetProgress,
       emailStatus:
         formState.emailStatus === null ? undefined : formState.emailStatus,
@@ -299,9 +300,9 @@ function buildRequestBody(formState, defaultFilename = "summary.csv") {
       companyNameIncludes: formState.companyNameIncludes,
       companyNameMatchMode: formState.companyNameMatchMode,
       companyMatchMode: formState.companyMatchMode,
-      companyLocationCountryIncludes: formState.companyLocationCountryIncludes,
-      companyLocationStateIncludes: formState.companyLocationStateIncludes,
-      companyLocationCityIncludes: formState.companyLocationCityIncludes,
+      companyLocationCountryIncludes: formState.personLocationCountryIncludes, // locked to person location
+      companyLocationStateIncludes: formState.personLocationStateIncludes,
+      companyLocationCityIncludes: formState.personLocationCityIncludes,
       companyDomainMatchMode: formState.companyDomainMatchMode,
       companyDomainIncludes: formState.companyDomainIncludes,
       companyEmployeeSizeIncludes: formState.companyEmployeeSizeIncludes,
@@ -315,7 +316,7 @@ function buildRequestBody(formState, defaultFilename = "summary.csv") {
     filename: formState.filename || defaultFilename,
     limit_items: formState.limitItems,
     strict_output_schema: formState.strictOutputSchema,
-    jobs_rows: formState.jobsRows,
+    jobs_rows: clampRunVolume(formState.jobsRows),
     include_jobs: formState.includeJobs,
     jobs_title: formState.jobsTitle,
     jobs_location: formState.jobsLocation,
@@ -670,13 +671,28 @@ export async function extractInstagramLeads(params, signal) {
   });
 
   if (!res.ok) {
-    // # Keep insufficient-funds and service errors readable; the response body is consumed only once.
-    const payload = await res.json().catch(() => ({}));
-    const detail = payload.detail;
-    const error = new Error(
-      (typeof detail === "string" ? detail : detail?.message) ||
-        "Failed to extract Instagram leads. Please try again.",
-    );
+    // # Read the response once. Both validation lists and credit-service errors
+    // # must remain readable without losing the HTTP status (including 402).
+    const body = await res.text();
+    let detail = body || "Failed to extract Instagram leads";
+    try {
+      const payload = JSON.parse(body);
+      detail = payload.detail || payload.error || detail;
+    } catch {
+      // # Plain-text gateway failures remain useful when JSON is unavailable.
+    }
+    if (Array.isArray(detail)) {
+      detail =
+        detail
+          .map((entry) =>
+            String(entry?.msg || "").replace(/^Value error,\s*/, ""),
+          )
+          .filter(Boolean)
+          .join(" ") || "Invalid filter settings.";
+    } else if (typeof detail === "object") {
+      detail = detail?.message || "Instagram request could not be completed.";
+    }
+    const error = new Error(detail);
     error.status = res.status;
     throw error;
   }
@@ -724,12 +740,33 @@ export async function apiAdminLogin(challenge, otp) {
   return data;
 }
 
-export async function fetchAdminUsersAndRuns() {
-  const res = await fetchWithAuth(`/admin/users-runs`);
+export async function fetchAdminUsersAndRuns(signal) {
+  const res = await fetchWithAuth(`/admin/users-runs`, { signal });
   if (!res.ok) {
-    throw new Error("Failed to fetch admin dashboard data");
+    const error = new Error("Failed to fetch admin dashboard data");
+    error.status = res.status;
+    throw error;
   }
   return res.json();
+}
+
+export async function fetchAdminOverview(days = 30, signal) {
+  // # Overview failures stay independent from account/support administration.
+  // # Cancellation follows range changes; unavailable data must never become 0.
+  const res = await fetchWithAuth(`/admin/overview?days=${days}`, { signal });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const error = new Error(
+      res.status === 404
+        ? "The platform overview needs the updated backend. Restart or deploy it, then refresh."
+        : typeof data.detail === "string"
+          ? data.detail
+          : "The platform overview could not be loaded. Refresh and try again.",
+    );
+    error.status = res.status;
+    throw error;
+  }
+  return data;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -765,9 +802,13 @@ export async function fetchMyTickets() {
   return res.json();
 }
 
-export async function fetchAdminTickets() {
-  const res = await fetchWithAuth(`/admin/tickets`);
-  if (!res.ok) throw new Error("Failed to fetch platform tickets");
+export async function fetchAdminTickets(signal) {
+  const res = await fetchWithAuth(`/admin/tickets`, { signal });
+  if (!res.ok) {
+    const error = new Error("Failed to fetch platform tickets");
+    error.status = res.status;
+    throw error;
+  }
   return res.json();
 }
 

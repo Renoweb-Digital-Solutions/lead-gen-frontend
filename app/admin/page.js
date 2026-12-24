@@ -1,685 +1,569 @@
-"use client";
+﻿"use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useSessionState } from "../hooks/useSessionState";
-import ThemeToggle from "../components/ThemeToggle";
-import EmailStudio from "./EmailStudio";
-import BehaviourDashboard from "./BehaviourDashboard";
-import TicketManager from "./TicketManager";
-import FeedbackInbox from "./FeedbackInbox";
-import CouponManager from "./CouponManager";
-import shellStyles from "./AdminShell.module.css";
 import {
-  fetchAdminUsersAndRuns,
+  AnimatePresence,
+  MotionConfig,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
+import {
+  Activity,
+  Bot,
+  CalendarDays,
+  ChartNoAxesCombined,
+  ChevronRight,
+  LayoutDashboard,
+  LogOut,
+  Mail,
+  MessageCircleHeart,
+  MessageSquare,
+  Moon,
+  RefreshCw,
+  ShieldCheck,
+  Sun,
+  Tag,
+  Users,
+} from "lucide-react";
+import { useSessionState } from "../hooks/useSessionState";
+import {
   apiSuspendUser,
   apiUnsuspendUser,
+  fetchAdminTickets,
+  fetchAdminUsersAndRuns,
 } from "../lib/api";
-import {
-  LogOut,
-  Users,
-  Activity,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Calendar,
-  ChevronDown,
-  ChevronUp,
-  MessageSquare,
-  MessageCircleHeart,
-  RefreshCw,
-  BarChart3,
-  Ban,
-  Unlock,
-  Mail,
-  Tag,
-} from "lucide-react";
+import CouponManager from "./CouponManager";
+import AccountActionDialog from "./AccountActionDialog";
+import AdminOverview from "./AdminOverview";
+import AgentAccounts from "./AgentAccounts";
+import BehaviourDashboard from "./BehaviourDashboard";
+import EmailStudio from "./EmailStudio";
+import FeedbackInbox from "./FeedbackInbox";
+import TicketManager from "./TicketManager";
+import UsersDirectory from "./UsersDirectory";
+import { date } from "./adminFormat";
+import styles from "./admin.module.css";
 
-// # Keep navigation order explicit: core user administration first, coupons second.
-const ADMIN_NAVIGATION = [
-  { id: "users", label: "Users & Runs", icon: Users },
-  { id: "coupons", label: "Coupons", icon: Tag },
-  { id: "tickets", label: "Support Tickets", icon: MessageSquare },
-  { id: "feedback", label: "Feedback", icon: MessageCircleHeart },
-  { id: "analytics", label: "Analytics", icon: BarChart3 },
+const VIEWS = [
+  {
+    id: "overview",
+    label: "Overview",
+    title: "Platform overview",
+    description:
+      "Track customer activity, service outcomes, and account operations.",
+    icon: LayoutDashboard,
+  },
+  {
+    id: "users",
+    label: "Customers",
+    title: "Customer directory",
+    description:
+      "Find accounts, understand their usage, and manage access from one place.",
+    icon: Users,
+  },
+  {
+    id: "agents",
+    label: "Agent accounts",
+    title: "Agent operations",
+    description:
+      "Clearly identified service accounts, permitted tools, and recorded API activity.",
+    icon: Bot,
+  },
+  {
+    id: "coupons",
+    label: "Coupons",
+    title: "Coupon management",
+    description: "Create and manage promotional discounts and affiliate codes.",
+    icon: Tag,
+  },
+  {
+    id: "tickets",
+    label: "Support",
+    title: "Support inbox",
+    description:
+      "Review requests, manage ticket status, and follow through on customer issues.",
+    icon: MessageSquare,
+  },
+  {
+    id: "feedback",
+    label: "Feedback",
+    title: "Customer feedback",
+    description:
+      "Customer sentiment, product ideas, and useful signals from the people using Simpleads.",
+    icon: MessageCircleHeart,
+  },
+  {
+    id: "analytics",
+    label: "Behavior analytics",
+    title: "Customer behavior",
+    description:
+      "Explore tool adoption, search settings, customer actions, and where the journey stops.",
+    icon: ChartNoAxesCombined,
+  },
 ];
 
-function UserRow({ user, onSuspendClick, onUnsuspendClick, onEmailClick }) {
-  const [expanded, setExpanded] = useState(false);
-  const [runsPage, setRunsPage] = useState(1);
-  const runs = user.runs || [];
-  const pageSize = 10;
-  const totalPages = Math.max(1, Math.ceil(runs.length / pageSize));
-  const currentPage = Math.min(runsPage, totalPages);
-  const startIndex = (currentPage - 1) * pageSize;
-  const visibleRuns = runs.slice(startIndex, startIndex + pageSize);
-
+function ErrorNotice({ message, onRetry }) {
   return (
-    <>
-      <tr className="hover:bg-gray-50 transition-colors border-b border-gray-100">
-        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-          {user.username}
-          {user.is_admin && (
-            <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-[var(--rw-deep-blue)]">
-              Admin
-            </span>
-          )}
-          {user.email && user.email !== user.username && (
-            <div className="mt-1 text-xs font-normal text-gray-500">
-              {user.email}
-            </div>
-          )}
-        </td>
-        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-          {user.runs ? user.runs.length : 0} runs
-        </td>
-        <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium flex items-center justify-end gap-3">
-          <button
-            onClick={() => onEmailClick(user)}
-            disabled={!user.email}
-            title={
-              user.email
-                ? `Email ${user.username}`
-                : "No email address on this account"
-            }
-            className="flex items-center gap-1.5 rounded-lg border border-blue-200 px-3 py-1.5 text-[#308fef] hover:bg-blue-50 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Mail className="w-4 h-4" />
-            Email
-          </button>
-          {user.is_suspended ? (
-            <button
-              onClick={() => onUnsuspendClick(user)}
-              className="text-green-600 hover:text-green-800 flex items-center font-bold px-3 py-1.5 rounded-lg border border-green-200 hover:bg-green-50 transition-colors"
-            >
-              <Unlock className="w-4 h-4 mr-1.5" />
-              Unsuspend
-            </button>
-          ) : (
-            <button
-              onClick={() => onSuspendClick(user)}
-              disabled={user.is_admin}
-              className={`flex items-center font-bold px-3 py-1.5 rounded-lg border transition-colors ${
-                user.is_admin
-                  ? "text-gray-400 border-gray-200 bg-gray-50 cursor-not-allowed opacity-50"
-                  : "text-red-600 hover:text-red-800 border-red-200 hover:bg-red-50"
-              }`}
-              title={
-                user.is_admin
-                  ? "Cannot suspend an admin"
-                  : "Suspend user account"
-              }
-            >
-              <Ban className="w-4 h-4 mr-1.5" />
-              Suspend
-            </button>
-          )}
-          <button
-            onClick={() => {
-              if (!expanded) setRunsPage(1);
-              setExpanded(!expanded);
-            }}
-            aria-expanded={expanded}
-            className="text-[#308fef] hover:text-[var(--rw-deep-blue)] flex items-center ml-2 px-2 py-1.5"
-          >
-            {expanded ? "Hide Details" : "View Runs"}
-            {expanded ? (
-              <ChevronUp className="w-4 h-4 ml-1" />
-            ) : (
-              <ChevronDown className="w-4 h-4 ml-1" />
-            )}
-          </button>
-        </td>
-      </tr>
-      {expanded && (
-        <tr>
-          <td
-            colSpan={3}
-            className="px-6 py-4 bg-gray-50 border-b border-gray-200"
-          >
-            {!user.runs || user.runs.length === 0 ? (
-              <p className="text-sm text-gray-500 italic py-2 text-center">
-                No runs recorded for this user.
-              </p>
-            ) : (
-              <div className="overflow-hidden shadow ring-1 ring-black ring-opacity-5 rounded-lg">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-100">
-                    <tr>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Type
-                      </th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Status
-                      </th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Date
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-[var(--rw-surface)] divide-y divide-gray-200">
-                    {visibleRuns.map((run, idx) => (
-                      <tr key={run._id || idx}>
-                        <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900 font-medium capitalize">
-                          {(run.type || "unknown").replaceAll("_", " ")}
-                        </td>
-                        <td className="px-4 py-2 whitespace-nowrap">
-                          {run.status === "success" && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                              <CheckCircle className="w-3 h-3 mr-1" /> Success
-                            </span>
-                          )}
-                          {run.status === "empty" && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
-                              <AlertCircle className="w-3 h-3 mr-1" /> Empty
-                            </span>
-                          )}
-                          {run.status === "failed" && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">
-                              <XCircle className="w-3 h-3 mr-1" /> Failed
-                            </span>
-                          )}
-                          {!["success", "empty", "failed"].includes(
-                            run.status,
-                          ) && (
-                            <span
-                              title={
-                                run.status === "submitted"
-                                  ? "Legacy record: submission was recorded; the final outcome was not tracked."
-                                  : undefined
-                              }
-                              className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-[var(--rw-deep-blue)] capitalize"
-                            >
-                              {run.status === "submitted"
-                                ? "Submitted (legacy)"
-                                : run.status || "Unknown"}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500 flex items-center">
-                          <Calendar className="w-3 h-3 mr-1 text-gray-400" />
-                          {new Date(run.created_at).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-[var(--rw-surface)] px-4 py-3 text-sm text-gray-500">
-                  <span aria-live="polite">
-                    Showing {startIndex + 1}â€“
-                    {Math.min(startIndex + pageSize, runs.length)} of{" "}
-                    {runs.length} runs
-                  </span>
-                  {totalPages > 1 && (
-                    <nav
-                      aria-label={`Run history pages for ${user.username}`}
-                      className="flex items-center gap-3"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setRunsPage(currentPage - 1)}
-                        disabled={currentPage === 1}
-                        className="rounded-lg border border-gray-200 px-3 py-1.5 text-[var(--rw-deep-blue)] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[var(--rw-surface)]"
-                      >
-                        Previous
-                      </button>
-                      <span>
-                        Page {currentPage} of {totalPages}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setRunsPage(currentPage + 1)}
-                        disabled={currentPage === totalPages}
-                        className="rounded-lg border border-gray-200 px-3 py-1.5 text-[var(--rw-deep-blue)] transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[var(--rw-surface)]"
-                      >
-                        Next
-                      </button>
-                    </nav>
-                  )}
-                </div>
-              </div>
-            )}
-          </td>
-        </tr>
-      )}
-    </>
+    <div className={styles.error} role="alert">
+      <span>{message}</span>
+      <button className={styles.textButton} onClick={onRetry}>
+        <RefreshCw size={13} />
+        Try again
+      </button>
+    </div>
   );
 }
 
 export default function AdminDashboard() {
-  const [isDark, setIsDark] = useSessionState("renoweb-theme-dark", false);
-  const [couponRefresh, setCouponRefresh] = useState(0);
-  const [activeTab, setActiveTab] = useState("users"); // # Users, tickets, analytics, and product feedback have separate views.
-  const [users, setUsers] = useState([]);
-  const [tickets, setTickets] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
-  const [suspendModalOpen, setSuspendModalOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState(null);
-  const [suspendReason, setSuspendReason] = useState("");
-  const [isSuspending, setIsSuspending] = useState(false);
-  const [emailStudio, setEmailStudio] = useState(null);
   const router = useRouter();
-
-  const loadData = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) setRefreshing(true);
-      else setLoading(true);
-
-      try {
-        const token = localStorage.getItem("renoweb_jwt");
-        if (!token) {
-          router.push("/admin/login");
-          return;
-        }
-
-        try {
-          const payloadBase64 = token.split(".")[1];
-          const decoded = JSON.parse(atob(payloadBase64));
-          if (!decoded.is_admin) {
-            router.push("/admin/login");
-            return;
-          }
-        } catch (e) {
-          router.push("/admin/login");
-          return;
-        }
-
-        const [usersData, ticketsData] = await Promise.all([
-          fetchAdminUsersAndRuns(),
-          import("../lib/api").then((api) => api.fetchAdminTickets()),
-        ]);
-
-        setUsers(usersData.users || []);
-        setError("");
-        setTickets(ticketsData.tickets || []);
-      } catch (err) {
-        setError(err.message || "Failed to load dashboard data");
-        if (
-          err.message.toLowerCase().includes("unauthorized") ||
-          err.message.toLowerCase().includes("forbidden")
-        ) {
-          localStorage.removeItem("renoweb_jwt");
-          router.push("/admin/login");
-        }
-      } finally {
-        if (isRefresh) setRefreshing(false);
-        else setLoading(false);
-      }
-    },
-    [router],
-  );
+  const reduceMotion = useReducedMotion();
+  const [isDark, setIsDark] = useSessionState("renoweb-theme-dark", false);
+  const [authorized, setAuthorized] = useState(false);
+  const [activeTab, setActiveTab] = useState("overview");
+  const [users, setUsers] = useState([]);
+  const [agents, setAgents] = useState([]);
+  const [tickets, setTickets] = useState([]);
+  const [directoryLoaded, setDirectoryLoaded] = useState(false);
+  const [ticketsLoaded, setTicketsLoaded] = useState(false);
+  const [agentsAvailable, setAgentsAvailable] = useState(false);
+  const [directoryError, setDirectoryError] = useState("");
+  const [ticketError, setTicketError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [emailStudio, setEmailStudio] = useState(null);
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountError, setAccountError] = useState("");
+  const requestBusy = useRef(false);
+  const currentRequest = useRef(null);
+  const requestFollowup = useRef(false);
+  const reload = useRef(null);
+  const view = VIEWS.find((item) => item.id === activeTab);
+  const openTickets = tickets.filter(
+    (ticket) => !ticket.archived && ticket.status !== "closed",
+  ).length;
 
   useEffect(() => {
-    const initialLoad = window.setTimeout(() => loadData(), 0);
+    // # This client check controls navigation only. Every admin API independently
+    // # verifies the signed session and role; an agent key cannot enter this flow.
+    try {
+      const token = localStorage.getItem("renoweb_jwt");
+      const encoded = token
+        ?.split(".")[1]
+        ?.replace(/-/g, "+")
+        .replace(/_/g, "/");
+      const claims = JSON.parse(atob(encoded || ""));
+      if (
+        claims.is_admin !== true ||
+        !claims.exp ||
+        claims.exp * 1000 <= Date.now()
+      )
+        throw new Error("Session expired");
+      setAuthorized(true);
+    } catch {
+      router.replace("/admin/login");
+    }
+  }, [router]);
+
+  const loadData = useCallback(async () => {
+    // # Separate results prevent a support outage from hiding the directory (or
+    // # vice versa). Failed refreshes preserve the last good data with an alert.
+    if (requestBusy.current) {
+      // # Coalesce overlapping refreshes. A confirmed account/ticket mutation
+      // # during an older read still gets a fresh server read immediately after.
+      requestFollowup.current = true;
+      return;
+    }
+    if (!localStorage.getItem("renoweb_jwt")) {
+      router.replace("/admin/login");
+      return;
+    }
+    requestBusy.current = true;
+    setRefreshing(true);
+    const controller = new AbortController();
+    currentRequest.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
+    try {
+      const [directory, support] = await Promise.allSettled([
+        fetchAdminUsersAndRuns(controller.signal),
+        fetchAdminTickets(controller.signal),
+      ]);
+      if (
+        [directory, support].some(
+          (result) =>
+            result.status === "rejected" &&
+            [401, 403].includes(result.reason?.status),
+        )
+      ) {
+        setAuthorized(false);
+        router.replace("/admin/login");
+        return;
+      }
+      if (directory.status === "fulfilled") {
+        setUsers(directory.value.users || []);
+        setAgents(
+          Array.isArray(directory.value.agents) ? directory.value.agents : [],
+        );
+        setAgentsAvailable(Array.isArray(directory.value.agents));
+        setDirectoryLoaded(true);
+        setDirectoryError("");
+      } else {
+        setDirectoryError(
+          directory.reason?.name === "AbortError"
+            ? "The account directory took too long to respond. Please retry."
+            : directory.reason?.message || "Account details are unavailable.",
+        );
+      }
+      if (support.status === "fulfilled") {
+        setTickets(support.value.tickets || []);
+        setTicketsLoaded(true);
+        setTicketError("");
+      } else {
+        setTicketError(
+          support.reason?.name === "AbortError"
+            ? "Support details took too long to respond. Please retry."
+            : support.reason?.message || "Support details are unavailable.",
+        );
+      }
+      setRefreshVersion((value) => value + 1);
+    } finally {
+      window.clearTimeout(timeout);
+      currentRequest.current = null;
+      requestBusy.current = false;
+      setRefreshing(false);
+      if (requestFollowup.current) {
+        requestFollowup.current = false;
+        window.setTimeout(() => reload.current?.(), 0);
+      }
+    }
+  }, [router]);
+
+  useEffect(() => {
+    reload.current = loadData;
+    return () => {
+      reload.current = null;
+    };
+  }, [loadData]);
+
+  useEffect(() => {
+    if (!authorized) return;
+    const initial = window.setTimeout(loadData, 0);
     const refresh = () => {
-      if (document.visibilityState === "visible") loadData(true);
+      if (document.visibilityState === "visible") loadData();
     };
     const interval = window.setInterval(refresh, 30000);
     window.addEventListener("focus", refresh);
     return () => {
-      window.clearTimeout(initialLoad);
+      window.clearTimeout(initial);
       window.clearInterval(interval);
       window.removeEventListener("focus", refresh);
+      currentRequest.current?.abort();
     };
-  }, [loadData]);
+  }, [authorized, loadData]);
 
-  const handleLogout = () => {
+  const logout = () => {
     localStorage.removeItem("renoweb_jwt");
     router.push("/admin/login");
   };
 
-  const handleSuspendClick = (user) => {
-    setSelectedUser(user);
-    setSuspendReason("");
-    setSuspendModalOpen(true);
-  };
-
-  const submitSuspend = async () => {
-    if (!suspendReason.trim()) return;
-    setIsSuspending(true);
+  const confirmAccountAction = async (reason) => {
+    if (!selectedUser || accountBusy) return;
+    setAccountBusy(true);
+    setAccountError("");
     try {
-      await apiSuspendUser(selectedUser._id, suspendReason);
-      setSuspendModalOpen(false);
-      loadData(true);
-    } catch (err) {
-      alert(err.message || "Failed to suspend user");
+      if (selectedUser.is_suspended) await apiUnsuspendUser(selectedUser._id);
+      else await apiSuspendUser(selectedUser._id, reason);
+      setSelectedUser(null);
+      // # Reflect the confirmed mutation immediately, then refresh server truth.
+      setUsers((previous) =>
+        previous.map((user) =>
+          user._id === selectedUser._id
+            ? { ...user, is_suspended: !selectedUser.is_suspended }
+            : user,
+        ),
+      );
+      loadData();
+    } catch (failure) {
+      setAccountError(
+        failure.message || "Account access could not be updated.",
+      );
     } finally {
-      setIsSuspending(false);
+      setAccountBusy(false);
     }
   };
 
-  const submitUnsuspend = async (user) => {
-    if (!confirm(`Are you sure you want to unsuspend ${user.username}?`))
-      return;
-    try {
-      await apiUnsuspendUser(user._id);
-      loadData(true);
-    } catch (err) {
-      alert(err.message || "Failed to unsuspend user");
-    }
-  };
-
-  if (loading) {
+  if (!authorized)
     return (
-      <div
-        data-theme={isDark ? "dark" : "light"}
-        style={{ colorScheme: isDark ? "dark" : "light" }}
-        className="min-h-screen bg-[var(--rw-bg)] text-[var(--rw-text)] flex items-center justify-center"
-      >
-        <div className="flex flex-col items-center">
-          <div className="w-8 h-8 border-4 border-[#023dbb] border-t-transparent rounded-full animate-spin"></div>
-          <p className="mt-4 text-gray-600 font-medium">
-            Loading secure portal...
-          </p>
-        </div>
+      <div className={styles.boot}>
+        <ShieldCheck size={26} aria-label="Checking administrator session" />
       </div>
     );
-  }
 
   return (
-    <div
-      data-theme={isDark ? "dark" : "light"}
-      style={{ colorScheme: isDark ? "dark" : "light" }}
-      className={`${shellStyles.shell} min-h-screen bg-[var(--rw-bg)] text-[var(--rw-text)] flex flex-col md:flex-row transition-colors`}
-    >
-      {/* # The rail shares existing tab state; this redesign changes presentation only. */}
-      <aside className={shellStyles.sidebar}>
-        <div className={shellStyles.brand}>
-          <span className={shellStyles.brandMark} aria-hidden="true">
-            s.
-          </span>
-          <div>
-            <span className={shellStyles.brandName}>
-              simple<span>ads</span>
-            </span>
-            <small>Administration workspace</small>
+    <MotionConfig reducedMotion="user">
+      <div
+        className={styles.shell}
+        data-theme={isDark ? "dark" : "light"}
+        style={{ colorScheme: isDark ? "dark" : "light" }}
+      >
+        <aside className={styles.sidebar}>
+          <div className={styles.brand}>
+            <span className={styles.brandMark}>s</span>
+            <div>
+              <strong>
+                simpleads<span style={{ color: "#7794ff" }}>.</span>
+              </strong>
+              <small>Administration</small>
+            </div>
           </div>
-        </div>
-        <nav className={shellStyles.navigation} aria-label="Admin navigation">
-          <div className={shellStyles.sectionLabel}>
-            <span>Workspace</span>
-            <span>{String(ADMIN_NAVIGATION.length).padStart(2, "0")}</span>
+          <div className={styles.workspace}>
+            <div className={styles.workspaceIcon}>
+              <Activity size={15} />
+            </div>
+            <div>
+              <strong>Platform workspace</strong>
+              <span>Customer & service operations</span>
+            </div>
           </div>
-          <div className={shellStyles.navList}>
-            {ADMIN_NAVIGATION.map(({ id, label, icon: Icon }, index) => (
-              <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                aria-current={activeTab === id ? "page" : undefined}
-                className={shellStyles.navItem}
-              >
-                <span className={shellStyles.navIcon}>
-                  <Icon size={18} strokeWidth={1.7} />
-                </span>
-                <span className={shellStyles.navTitle}>{label}</span>
-                {id === "tickets" &&
-                  tickets.some(
-                    (ticket) => !ticket.archived && ticket.status !== "closed",
-                  ) && (
-                    <span
-                      className={shellStyles.ticketCount}
-                      aria-label="Open tickets"
-                    >
-                      {
-                        tickets.filter(
-                          (ticket) =>
-                            !ticket.archived && ticket.status !== "closed",
-                        ).length
+          <p className={styles.navLabel}>Workspace</p>
+          <nav className={styles.nav} aria-label="Administration views">
+            {VIEWS.map(({ id, label, icon: Icon }) => {
+              const count =
+                id === "users" && directoryLoaded && !directoryError
+                  ? users.filter((user) => !user.is_admin).length
+                  : id === "agents" && agentsAvailable && !directoryError
+                    ? agents.length
+                    : id === "tickets" && ticketsLoaded && !ticketError
+                      ? openTickets
+                      : null;
+              return (
+                <button
+                  key={id}
+                  className={styles.navButton}
+                  onClick={() => setActiveTab(id)}
+                  aria-current={activeTab === id ? "page" : undefined}
+                >
+                  {activeTab === id && (
+                    <motion.div
+                      className={styles.navActive}
+                      layoutId="admin-navigation"
+                      transition={
+                        reduceMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 430, damping: 35 }
                       }
-                    </span>
+                    />
                   )}
-                <span className={shellStyles.navIndex} aria-hidden="true">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-              </button>
-            ))}
+                  <Icon size={17} />
+                  <span>{label}</span>
+                  {count !== null && (
+                    <span className={styles.navBadge}>{count}</span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+          <div className={styles.sidebarFoot}>
+            <div className={styles.adminIdentity}>
+              <span className={styles.adminAvatar}>
+                <ShieldCheck size={17} />
+              </span>
+              <div>
+                <strong>Administrator</strong>
+                <small>Restricted workspace</small>
+              </div>
+            </div>
+            <button className={styles.logout} onClick={logout}>
+              <LogOut size={15} />
+              Sign out
+            </button>
           </div>
-        </nav>
-        <div className={shellStyles.sidebarFooter}>
-          <div className={shellStyles.workspaceLabel}>
-            <span aria-hidden="true" />
-            Admin workspace
-          </div>
-          <button onClick={handleLogout} className={shellStyles.logout}>
-            <LogOut size={17} />
-            Sign out
-          </button>
-        </div>
-      </aside>
+        </aside>
 
-      {/* Main Content */}
-      <main className={shellStyles.content}>
-        <div className={shellStyles.pageHeader}>
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 font-oswald tracking-wide flex items-center">
-              {activeTab === "coupons" ? (
+        <main className={styles.main}>
+          <div className={styles.topbar}>
+            <div className={styles.breadcrumb}>
+              <span>Workspace</span>
+              <ChevronRight size={12} />
+              <strong>{view.label}</strong>
+            </div>
+            <div className={styles.topActions}>
+              <button
+                className={styles.primaryButton}
+                onClick={() => setEmailStudio({})}
+                title="Open email studio"
+              >
+                <Mail size={14} />
+                <span className={styles.buttonLabel}>Email studio</span>
+              </button>
+              <button
+                className={styles.iconButton}
+                onClick={() => setIsDark(!isDark)}
+                aria-label={`Switch to ${isDark ? "light" : "dark"} theme`}
+                aria-pressed={isDark}
+              >
+                {isDark ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+              <button
+                className={styles.iconButton}
+                onClick={loadData}
+                disabled={refreshing}
+                aria-label="Refresh platform data"
+              >
+                <RefreshCw
+                  size={15}
+                  className={refreshing ? styles.spin : ""}
+                />
+              </button>
+            </div>
+          </div>
+          <div className={styles.heading}>
+            <div>
+              <span className={styles.eyebrow}>Simpleads / {view.label}</span>
+              <h1 className={styles.title}>{view.title}</h1>
+              <p className={styles.subtitle}>{view.description}</p>
+            </div>
+            <span className={styles.datePill}>
+              <CalendarDays size={13} />
+              {date(new Date().toISOString())} · IST
+            </span>
+          </div>
+
+          {/* # The overview has an independent analytics request. Administration
+              remains usable even if activity aggregation is temporarily down. */}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={activeTab}
+              initial={reduceMotion ? false : { opacity: 0, y: 9 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: reduceMotion ? 0 : -5 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18 }}
+              className={styles.stack}
+            >
+              {activeTab === "overview" && (
+                <AdminOverview
+                  refreshVersion={refreshVersion}
+                  agents={agents}
+                  directoryAvailable={
+                    directoryLoaded && agentsAvailable && !directoryError
+                  }
+                  tickets={tickets}
+                  ticketsAvailable={ticketsLoaded && !ticketError}
+                  onNavigate={setActiveTab}
+                />
+              )}
+              {(activeTab === "users" || activeTab === "agents") &&
+                directoryError && (
+                  <ErrorNotice message={directoryError} onRetry={loadData} />
+                )}
+              {activeTab === "users" &&
+                (directoryLoaded ? (
+                  <UsersDirectory
+                    users={users}
+                    onEmail={(user) => setEmailStudio({ user })}
+                    onAccountAction={(user) => {
+                      setAccountError("");
+                      setSelectedUser(user);
+                    }}
+                  />
+                ) : (
+                  !directoryError && (
+                    <div
+                      className={styles.skeleton}
+                      style={{ height: 450 }}
+                      aria-label="Loading account directory"
+                    />
+                  )
+                ))}
+              {activeTab === "agents" &&
+                (directoryLoaded ? (
+                  <AgentAccounts agents={agents} available={agentsAvailable} />
+                ) : (
+                  !directoryError && (
+                    <div
+                      className={styles.skeleton}
+                      style={{ height: 350 }}
+                      aria-label="Loading agent accounts"
+                    />
+                  )
+                ))}
+              {activeTab === "tickets" && (
                 <>
-                  <Tag className="w-7 h-7 mr-3 text-[#308fef]" /> Coupon
-                  Management
-                </>
-              ) : activeTab === "users" ? (
-                <>
-                  <Activity className="w-7 h-7 mr-3 text-[#308fef]" /> Platform
-                  Activity
-                </>
-              ) : activeTab === "feedback" ? (
-                <>
-                  <MessageCircleHeart className="w-7 h-7 mr-3 text-[#308fef]" />{" "}
-                  Customer Feedback
-                </>
-              ) : activeTab === "analytics" ? (
-                <>
-                  <BarChart3 className="w-7 h-7 mr-3 text-[#308fef]" /> User
-                  Behaviour
-                </>
-              ) : (
-                <>
-                  <MessageSquare className="w-7 h-7 mr-3 text-[#308fef]" />{" "}
-                  Support Tickets
+                  {ticketError && (
+                    <ErrorNotice message={ticketError} onRetry={loadData} />
+                  )}
+                  {ticketsLoaded ? (
+                    <div className={styles.embedded}>
+                      <TicketManager
+                        tickets={tickets}
+                        users={users}
+                        isDark={isDark}
+                        onTicketUpdated={(updated) => {
+                          setTickets((previous) =>
+                            previous.map((ticket) =>
+                              ticket.id === updated.id ? updated : ticket,
+                            ),
+                          );
+                          loadData();
+                        }}
+                        onFeedback={(user) =>
+                          setEmailStudio({ type: "feedback", user })
+                        }
+                        onRefresh={loadData}
+                      />
+                    </div>
+                  ) : (
+                    !ticketError && (
+                      <div
+                        className={styles.skeleton}
+                        style={{ height: 450 }}
+                        aria-label="Loading support tickets"
+                      />
+                    )
+                  )}
                 </>
               )}
-            </h1>
-            <p className="mt-2 text-sm text-gray-500 font-medium">
-              {activeTab === "coupons"
-                ? "Create and manage promotional discounts and affiliate codes."
-                : activeTab === "users"
-                  ? "Monitor user accounts and their lead generation runs across all tools."
-                  : activeTab === "feedback"
-                    ? "See how users feel about Simpleads and what they would like us to improve."
-                    : activeTab === "analytics"
-                      ? "Understand which modules customers use and the choices they make."
-                      : "Review and manage user feedback and error reports."}
-            </p>
-          </div>
-
-          <div className={shellStyles.headerActions}>
-            <button
-              onClick={() => setEmailStudio({})}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-gradient-to-r from-[#023dbb] to-[#308fef] text-white rounded-lg shadow-sm text-sm font-medium hover:brightness-110 transition-all"
-            >
-              <Mail className="w-4 h-4" />
-              Email studio
-            </button>
-            <ThemeToggle
-              isDark={isDark}
-              onToggleTheme={() => setIsDark(!isDark)}
-            />
-            <button
-              onClick={() =>
-                activeTab === "coupons"
-                  ? setCouponRefresh((value) => value + 1)
-                  : loadData(true)
-              }
-              disabled={refreshing}
-              className="inline-flex items-center justify-center px-4 py-2 bg-[var(--rw-surface)] border border-gray-200 rounded-lg shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-[var(--rw-deep-blue)] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#308fef] disabled:opacity-50 transition-colors"
-            >
-              <RefreshCw
-                className={`w-4 h-4 mr-2 ${refreshing ? "animate-spin" : ""}`}
-              />
-              Refresh Data
-            </button>
-          </div>
-        </div>
-
-        {/* # Feedback loading and errors stay independent of user/run and support requests. */}
-        {activeTab === "coupons" ? (
-          <CouponManager refreshKey={couponRefresh} />
-        ) : activeTab === "feedback" ? (
-          <FeedbackInbox refreshKey={refreshing} />
-        ) : error ? (
-          <div className="bg-red-50 border border-red-200 p-4 rounded-xl text-red-600 font-medium">
-            {error}
-          </div>
-        ) : (
-          <div className="bg-[var(--rw-surface)] shadow rounded-xl overflow-hidden border border-gray-100">
-            {activeTab === "users" && (
-              <>
-                <div className="px-6 py-5 border-b border-gray-200 flex items-center justify-between bg-gray-50">
-                  <h3 className="text-lg leading-6 font-medium text-gray-900 flex items-center">
-                    <Users className="w-5 h-5 mr-2 text-gray-400" />
-                    Registered Users
-                  </h3>
-                  <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-[var(--rw-surface-hover)] text-[var(--rw-deep-blue)]">
-                    {users.length} Total Users
-                  </span>
+              {/* # Coupons retain their existing editor and API inside the main admin shell. */}
+              {activeTab === "coupons" && (
+                <CouponManager refreshKey={refreshVersion} />
+              )}
+              {activeTab === "feedback" && (
+                <div className={styles.embedded}>
+                  <FeedbackInbox refreshKey={refreshing} />
                 </div>
-
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-[var(--rw-surface)]">
-                      <tr>
-                        <th
-                          scope="col"
-                          className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider"
-                        >
-                          User / Email
-                        </th>
-                        <th
-                          scope="col"
-                          className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider"
-                        >
-                          Total Runs
-                        </th>
-                        <th scope="col" className="relative px-6 py-3">
-                          <span className="sr-only">Actions</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-[var(--rw-surface)] divide-y divide-gray-200">
-                      {users.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={3}
-                            className="px-6 py-10 text-center text-gray-500 font-medium"
-                          >
-                            No users found.
-                          </td>
-                        </tr>
-                      ) : (
-                        users.map((user) => (
-                          <UserRow
-                            onEmailClick={(user) => setEmailStudio({ user })}
-                            key={user._id}
-                            user={user}
-                            onSuspendClick={handleSuspendClick}
-                            onUnsuspendClick={submitUnsuspend}
-                          />
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+              )}
+              {activeTab === "analytics" && (
+                <div className={styles.embedded}>
+                  <BehaviourDashboard refreshKey={refreshing} />
                 </div>
-              </>
-            )}
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
 
-            {/* # Ticket lifecycle controls preserve the independent customer and archive views. */}
-            {activeTab === "tickets" && (
-              <TicketManager
-                tickets={tickets}
-                users={users}
-                isDark={isDark}
-                onTicketUpdated={(updated) =>
-                  setTickets((previous) =>
-                    previous.map((ticket) =>
-                      ticket.id === updated.id ? updated : ticket,
-                    ),
-                  )
-                }
-                onFeedback={(user) =>
-                  setEmailStudio({ type: "feedback", user })
-                }
-                onRefresh={() => loadData(true)}
-              />
-            )}
-
-            {/* # Behaviour reports own their loading/errors and cannot block user administration. */}
-            {activeTab === "analytics" && (
-              <BehaviourDashboard refreshKey={refreshing} />
-            )}
-          </div>
+        {emailStudio && (
+          <EmailStudio
+            users={users}
+            initialUser={emailStudio.user}
+            initialType={emailStudio.type || "feedback"}
+            onClose={() => setEmailStudio(null)}
+            onDelivered={loadData}
+          />
         )}
-      </main>
-
-      {/* Suspend Modal */}
-      {emailStudio && (
-        <EmailStudio
-          users={users}
-          initialUser={emailStudio.user}
-          initialType={emailStudio.type || "feedback"}
-          onClose={() => setEmailStudio(null)}
-          onDelivered={() => loadData(true)}
-        />
-      )}
-      {suspendModalOpen && selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-[var(--rw-surface)] rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 border-b border-gray-100 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-                <Ban className="w-5 h-5 text-red-500" />
-                Suspend {selectedUser.username}
-              </h2>
-              <button
-                onClick={() => setSuspendModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600 transition-colors"
-                disabled={isSuspending}
-              >
-                <XCircle className="w-6 h-6" />
-              </button>
-            </div>
-            <div className="p-6">
-              <p className="text-sm text-gray-600 mb-4">
-                Please provide a reason for suspending this user. They will
-                receive an email notification with this reason.
-              </p>
-              <textarea
-                value={suspendReason}
-                onChange={(e) => setSuspendReason(e.target.value)}
-                placeholder="e.g. Violation of terms of service..."
-                className="w-full px-4 py-3 rounded-xl bg-[var(--rw-surface)] border border-gray-200 focus:border-red-500 focus:ring-4 focus:ring-red-500/10 transition-all outline-none resize-none h-32 text-sm text-gray-900"
-                disabled={isSuspending}
-              />
-            </div>
-            <div className="p-6 bg-gray-50 flex justify-end gap-3">
-              <button
-                onClick={() => setSuspendModalOpen(false)}
-                className="px-5 py-2.5 rounded-xl font-bold text-gray-600 hover:bg-gray-200 transition-colors"
-                disabled={isSuspending}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={submitSuspend}
-                disabled={!suspendReason.trim() || isSuspending}
-                className="px-6 py-2.5 rounded-xl font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 transition-colors flex items-center"
-              >
-                {isSuspending ? "Suspending..." : "Suspend User"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+        {selectedUser && (
+          <AccountActionDialog
+            key={selectedUser._id}
+            user={selectedUser}
+            busy={accountBusy}
+            error={accountError}
+            onClose={() => {
+              if (!accountBusy) setSelectedUser(null);
+            }}
+            onConfirm={confirmAccountAction}
+          />
+        )}
+      </div>
+    </MotionConfig>
   );
 }
