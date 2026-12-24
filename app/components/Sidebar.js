@@ -16,12 +16,8 @@ import {
   Activity,
   Menu,
   Camera,
-  ChevronRight,
 } from "lucide-react";
-import { useAuth } from "../lib/AuthContext";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import AccountAvatar from "./AccountAvatar";
 import { STEPS } from "../lib/constants";
 import { useSessionState } from "../hooks/useSessionState";
 import { PIPELINES } from "../lib/pipelinesConfig";
@@ -44,47 +40,9 @@ export default function Sidebar({
   onClearAll,
   isMobileOnly,
 }) {
-  const { token, account } = useAuth();
   const router = useRouter();
   const [isDark] = useSessionState("renoweb-theme-dark", false);
 
-  // # Never show a fabricated account while the stored identity is loading.
-  let userEmail = "";
-  let userName = "Your account";
-
-  if (token) {
-    try {
-      const base64Url = token.split(".")[1];
-      const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-      const jsonPayload = decodeURIComponent(
-        atob(base64)
-          .split("")
-          .map(function (c) {
-            return "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2);
-          })
-          .join(""),
-      );
-      const payload = JSON.parse(jsonPayload);
-
-      userEmail = payload.email || payload.sub || userEmail;
-
-      if (payload.name) {
-        userName = payload.name;
-      } else if (payload.username) {
-        userName = payload.username;
-      } else {
-        const namePart = userEmail.split("@")[0];
-        userName = namePart.charAt(0).toUpperCase() + namePart.slice(1);
-      }
-    } catch (e) {
-      console.error("Failed to parse JWT", e);
-    }
-  }
-
-  // # Prefer the server's actual email and username over token display fallbacks.
-  userEmail = account?.email || userEmail;
-  userName = account?.username || userName;
-  const avatarLetter = userName ? userName.charAt(0).toUpperCase() : "U";
   return (
     <>
       {/* Mobile overlay */}
@@ -123,42 +81,6 @@ export default function Sidebar({
               <X className="w-5 h-5" />
             </button>
           </div>
-
-          {/* # Mobile profile banner: the footer (with the desktop profile link) is
-            hidden below 1024px, and the top stays clear of the results sheet. */}
-          <Link
-            href="/profile"
-            onClick={() => onClose?.()}
-            aria-label={`Open profile for ${userName}`}
-            className="lg:hidden group relative overflow-hidden flex items-center gap-3 mb-5 p-3.5 rounded-2xl bg-gradient-to-br from-brand-blue via-brand-sky to-brand-cyan text-white shadow-[0_8px_24px_rgba(48,143,239,0.28)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
-          >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-6 -top-8 w-24 h-24 rounded-full bg-white/15"
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute right-10 -bottom-10 w-20 h-20 rounded-full bg-white/10"
-            />
-            <AccountAvatar
-              picture={account?.picture}
-              fallback={avatarLetter}
-              className="relative w-11 h-11 rounded-full bg-white/20 ring-2 ring-white/70 text-white flex items-center justify-center font-bold text-[16px] shrink-0 overflow-hidden"
-            />
-            <span className="relative flex flex-col min-w-0 flex-1">
-              <span className="text-[14px] font-bold truncate leading-tight">
-                {userName}
-              </span>
-              {userEmail && (
-                <span className="text-[11px] text-white/80 truncate mt-0.5">
-                  {userEmail}
-                </span>
-              )}
-            </span>
-            <span className="relative shrink-0 flex items-center gap-0.5 text-[11px] font-bold bg-white/20 group-hover:bg-white/30 rounded-full pl-2.5 pr-1.5 py-1 transition-colors">
-              Profile <ChevronRight className="w-3.5 h-3.5" />
-            </span>
-          </Link>
 
           {/* Mobile Top Navigation */}
           <div className="lg:hidden flex flex-col gap-1 mb-6 pb-6 border-b border-border">
@@ -303,27 +225,7 @@ export default function Sidebar({
 
         {/* Footer branding */}
         <div className="rw-sidebar-footer relative z-10 mt-auto pt-6 pb-2">
-          {/* # The account name and avatar form one keyboard-accessible profile link. */}
-          <Link
-            href="/profile"
-            onClick={() => onClose?.()}
-            aria-label={`Open profile for ${userName}`}
-            className="flex items-center gap-3 mb-5 p-2.5 rounded-xl border border-transparent hover:border-[var(--rw-border)] hover:bg-[var(--rw-surface-hover)] focus-visible:outline-2 focus-visible:outline-brand-sky transition-all cursor-pointer"
-          >
-            <AccountAvatar
-              picture={account?.picture}
-              fallback={avatarLetter}
-              className="w-9 h-9 rounded-full bg-gradient-to-br from-brand-blue to-brand-cyan text-white flex items-center justify-center font-bold text-[14px] shadow-sm shrink-0"
-            />
-            <div className="flex flex-col min-w-0">
-              <span className="text-[13px] font-bold text-[var(--rw-text)] truncate leading-tight">
-                {userName}
-              </span>
-              <span className="text-[11px] text-[var(--rw-text-muted)] truncate mt-0.5">
-                {userEmail}
-              </span>
-            </div>
-          </Link>
+          {/* # Account navigation lives in the header; this footer contains branding only. */}
           <div className="text-[10px] text-brand-sky font-bold tracking-[0.1em] uppercase px-2.5">
             Renoweb Digital Solutions
             <br />
