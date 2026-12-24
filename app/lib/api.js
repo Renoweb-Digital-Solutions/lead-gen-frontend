@@ -617,12 +617,33 @@ export async function apiAdminLogin(challenge, otp) {
   return data;
 }
 
-export async function fetchAdminUsersAndRuns() {
-  const res = await fetchWithAuth(`/admin/users-runs`);
+export async function fetchAdminUsersAndRuns(signal) {
+  const res = await fetchWithAuth(`/admin/users-runs`, { signal });
   if (!res.ok) {
-    throw new Error("Failed to fetch admin dashboard data");
+    const error = new Error("Failed to fetch admin dashboard data");
+    error.status = res.status;
+    throw error;
   }
   return res.json();
+}
+
+export async function fetchAdminOverview(days = 30, signal) {
+  // # Overview failures stay independent from account/support administration.
+  // # Cancellation follows range changes; unavailable data must never become 0.
+  const res = await fetchWithAuth(`/admin/overview?days=${days}`, { signal });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const error = new Error(
+      res.status === 404
+        ? "The platform overview needs the updated backend. Restart or deploy it, then refresh."
+        : typeof data.detail === "string"
+        ? data.detail
+        : "The platform overview could not be loaded. Refresh and try again."
+    );
+    error.status = res.status;
+    throw error;
+  }
+  return data;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -653,9 +674,13 @@ export async function fetchMyTickets() {
   return res.json();
 }
 
-export async function fetchAdminTickets() {
-  const res = await fetchWithAuth(`/admin/tickets`);
-  if (!res.ok) throw new Error("Failed to fetch platform tickets");
+export async function fetchAdminTickets(signal) {
+  const res = await fetchWithAuth(`/admin/tickets`, { signal });
+  if (!res.ok) {
+    const error = new Error("Failed to fetch platform tickets");
+    error.status = res.status;
+    throw error;
+  }
   return res.json();
 }
 
