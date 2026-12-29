@@ -710,6 +710,24 @@ export async function suggestFaqs(query) {
   return res.json();
 }
 
+// # Voice input is handled by this app's own server route, not the FastAPI backend.
+export async function transcribeAudio(audio, signal) {
+  const res = await fetch("/api/transcribe", {
+    method: "POST",
+    headers: {
+      "Content-Type": audio.type,
+      Authorization: `Bearer ${localStorage.getItem("renoweb_jwt")}`,
+    },
+    body: audio,
+    signal,
+  }).catch(() => {
+    throw new Error("Could not connect. Check your internet and try again.");
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Voice input failed. Please try again.");
+  return data.text;
+}
+
 // ═══════════════════════════════════════════════════════════
 // ANALYTICS API FUNCTIONS
 // ═══════════════════════════════════════════════════════════

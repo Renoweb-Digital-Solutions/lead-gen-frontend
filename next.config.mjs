@@ -3,6 +3,11 @@ import { chatbotOrigin } from "./lib/chatbotOrigin.mjs";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  experimental: {
+    // # Keep Turbopack's dev cache in memory only. A stale on-disk cache made
+    // # `next dev` panic with "Next.js package not found" and reload endlessly.
+    turbopackFileSystemCacheForDev: false,
+  },
   typescript: {
     ignoreBuildErrors: true,
   },
